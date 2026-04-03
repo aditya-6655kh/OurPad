@@ -5,8 +5,8 @@ import { useEffect, useState, useRef } from "react";
 import axios from "axios";
 import api from "../api/axios";
 
-export default function Editor({socket}){
-  const [notesId, setNotesId] = useState(null);
+export default function Editor({socket, notesId}){
+  // const [notesId, setNotesId] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState('saved');
   const typingTimeoutRef = useRef(null);
@@ -24,7 +24,10 @@ export default function Editor({socket}){
         // console.log("Editor content updated:", editor.getJSON());
         const json = editor.getJSON();
         // immidiately send the data one user wrote to another user
-        if(socket) socket.emit('notes-updated', json);
+        if(socket && notesId) {
+          console.log('frontend sending data to server...');
+          socket.emit("send-changes", { content: json, noteId: notesId });
+        }
 
         // change status to unsaved
         setSaveStatus('unsaved changes');
@@ -45,34 +48,17 @@ export default function Editor({socket}){
     if(!socket || !editor) return;
 
     const handleReceivedChanges = (content) => {
-      // console.log("Received updated content from server:", content);
+      console.log("frontend received data from server, updating editor...");
       editor.commands.setContent(content, false); // false to prevent triggering update event
     }
 
-    socket.on('notes-updated', handleReceivedChanges);
+    socket.on('receive-changes', handleReceivedChanges);
 
     return () => {
-      socket.off('notes-updated', handleReceivedChanges);
+      socket.off('receive-changes', handleReceivedChanges);
     }
   }, [socket, editor]);
 
-  useEffect(() => {
-      const fetchNotes = async () => {
-          try {
-              const res = await api.get("/notes");
-              if(res.data.length > 0){
-                  const myNotes = res.data[0];
-                  // console.log("Fetched notes:", myNotes);
-                  setNotesId(myNotes.notes_id);
-                  editor?.commands.setContent(myNotes.content || "<p>error idk what the fuck </p>");
-              }
-          }catch(err) {
-              console.error("Error fetching notes:", err);
-          }
-      }
-
-      if(editor) fetchNotes();
-  }, [editor]);
 
   const autoSaveNotes = async (jsonContent) => {
     if(!notesId) return;
@@ -108,6 +94,27 @@ export default function Editor({socket}){
           setIsSaving(false);
       }
   }
+
+  useEffect(() => {
+    if(!notesId || !editor) return;
+
+    const fetchSpecificNote = async () => {
+      try{
+        const res = await api.get(`/notes/${notesId}`);
+        const myNote = res.data;
+
+        editor.commands.setContent(myNote.content || "<p>Empty Note</p>");
+        setSaveStatus('saved');
+
+        if(socket) socket.emit('join-note', notesId);
+      }catch(err){
+        console.error("Error fetching specific note:", err);
+        editor.commands.setContent("<p>Error loading note</p>");
+      }
+    }
+
+    fetchSpecificNote();
+  }, [notesId, editor, socket]);
 
   if(!editor) return null;
 

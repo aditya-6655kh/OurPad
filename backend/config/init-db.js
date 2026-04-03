@@ -5,6 +5,7 @@ let createTablesQuery = `
         id UUID primary key default gen_random_uuid(), 
         username varchar(255) not null unique,
         email varchar(255) not null unique,
+        password_hash varchar(255) not null,
         created_at timestamp default current_timestamp
     );
     
@@ -21,11 +22,11 @@ let createTablesQuery = `
 `;
 
 async function initDB() {
-    try{
+    try {
         await db.query(createTablesQuery);
         console.log("Tables created successfully");
         process.exit(0);
-    }catch(err){
+    } catch (err) {
         console.error("Error creating tables:", err);
         process.exit(1);
     }
