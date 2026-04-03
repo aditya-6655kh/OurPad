@@ -5,13 +5,6 @@ export default function Sidebar({
   onCreateNote,
   onDeleteNote,
 }) {
-  // console.log(
-  //   "Rendering Sidebar with notes:",
-  //   notes,
-  //   "currentNoteId:",
-  //   currentNoteId,
-  // );
-
   return (
     <div className="w-64 bg-gray-50 border-r border-gray-300 h-screen p-4 flex-col shrink-0">
       <button
