@@ -5,10 +5,13 @@ import Editor from "./components/Editor";
 import Sidebar from "./components/Sidebar";
 import api from "./api/axios";
 import Auth from "./components/Auth";
+4;
+import Landing from "./pages/Landing";
 
 function App() {
   // 1. FIX: Check localStorage immediately on load so we survive refreshes!
   const [token, setToken] = useState(localStorage.getItem("token"));
+  const [showAuth, setShowAuth] = useState(false);
 
   // 2. FIX: Move socket into state so we can control exactly WHEN it connects
   const [socket, setSocket] = useState(null);
@@ -106,11 +109,30 @@ function App() {
     setToken(null);
     setNotes([]);
     setCurrentNoteId(null);
+    setShowAuth(false);
     if (socket) socket.disconnect(); // Kill the socket connection
   };
 
+  // if (!token) {
+  //   return <Auth setToken={setToken} />;
+  // }
+
   if (!token) {
-    return <Auth setToken={setToken} />;
+    if (showAuth) {
+      return (
+        <div className="relative">
+          <button
+            className="absolute top-4 right-4 text-gray-500 hover:text-gray-800 font-medium"
+            onClick={() => setShowAuth(false)}
+          >
+            Back To Home
+          </button>
+          <Auth setToken={setToken} />
+        </div>
+      );
+    }
+
+    return <Landing onGetStarted={() => setShowAuth(true)} />;
   }
 
   return (
