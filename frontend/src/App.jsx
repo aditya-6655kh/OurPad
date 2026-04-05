@@ -2,12 +2,10 @@ import { useState, useEffect, useCallback } from "react";
 import { io } from "socket.io-client";
 import "./App.css";
 import Editor from "./components/Editor";
-import Sidebar from "./components/Sidebar";
 import api from "./api/axios";
 import Auth from "./components/Auth";
-4;
 import Landing from "./pages/Landing";
-
+import Dashboard from "./pages/Dashboard";
 function App() {
   // 1. FIX: Check localStorage immediately on load so we survive refreshes!
   const [token, setToken] = useState(localStorage.getItem("token"));
@@ -24,9 +22,6 @@ function App() {
     try {
       const res = await api.get("/notes");
       setNotes(res.data);
-      if (res.data.length > 0 && !currentNoteId) {
-        setCurrentNoteId(res.data[0].notes_id);
-      }
     } catch (err) {
       if (err.response) {
         console.error("Server error:", err.response.status, err.response.data);
@@ -135,38 +130,43 @@ function App() {
     return <Landing onGetStarted={() => setShowAuth(true)} />;
   }
 
+  if (!currentNoteId) {
+    return (
+      <Dashboard
+        notes={notes}
+        onSelectNote={setCurrentNoteId}
+        onCreateNote={createNote}
+        onDeleteNote={deleteNote}
+        handleLogOut={handleLogOut}
+      />
+    );
+  }
+
   return (
-    <div className="flex h-screen bg-gray-100 font-sans">
-      <div className="flex flex-col h-full border-r border-gray-300 shrink-0">
-        <div className="bg-gray-50 p-2 border-b border-gray-300 text-right">
-          <button
-            onClick={handleLogOut}
-            className="text-sm text-red-600 hover:underline font-bold px-2"
-          >
-            Logout
-          </button>
-        </div>
-        <Sidebar
-          notes={notes}
-          currentNoteId={currentNoteId}
-          onSelectNote={setCurrentNoteId}
-          onCreateNote={createNote}
-          onDeleteNote={deleteNote}
-        />
+    <div className="flex flex-col h-screen bg-gray-100 font-sans">
+      <div className="bg-white flex items-center justify-between p-4 border-b border-gray-300 shrink-0 shadow-sm">
+        <button
+          onClick={() => setCurrentNoteId(null)}
+          className="text-sm text-gray-600 hover:text-gray-900 font-medium px-4 py-2 rounded-md hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200 flex items-center gap-2"
+        >
+          &larr; Back to Dashboard
+        </button>
+        <button
+          onClick={handleLogOut}
+          className="text-sm text-red-600 hover:text-red-700 font-bold px-4 py-2 rounded-md hover:bg-red-50 transition-colors border border-transparent hover:border-red-100"
+        >
+          Logout
+        </button>
       </div>
 
-      <div className="flex-1 p-8 overflow-y-auto">
+      <div className="flex-1 p-8 overflow-y-auto w-full">
         <div className="max-w-4xl mx-auto">
-          {currentNoteId && socket ? (
+          {socket && (
             <Editor
               key={currentNoteId}
               socket={socket}
               notesId={currentNoteId}
             />
-          ) : (
-            <div className="text-center text-gray-500 mt-20">
-              Select a note or create a new one to start writing!
-            </div>
           )}
         </div>
       </div>
