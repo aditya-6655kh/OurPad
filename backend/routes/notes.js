@@ -21,7 +21,7 @@ router.post("/", auth, async (req, res) => {
 router.get("/", auth, async (req, res) => {
   try {
     const user_id = req.user.id;
-    console.log(req.user);
+    // console.log(req.user);
     const result = await db.query(
       "select * from notes where user_id=$1 order by updated_at desc",
       [user_id],
@@ -59,8 +59,8 @@ router.put("/:id", auth, async (req, res) => {
     const { title, content } = req.body;
     const user_id = req.user.id;
     const result = await db.query(
-      "update notes set title=$1, content=$2, updated_at=current_timestamp where notes_id=$3 returning *",
-      [title, content, id],
+      "update notes set title=coalesce($1, title), content=coalesce($2, content), updated_at=current_timestamp where notes_id=$3 and user_id=$4 returning *",
+      [title || null, content || null, id, user_id],
     );
 
     if (result.rows.length === 0) {
