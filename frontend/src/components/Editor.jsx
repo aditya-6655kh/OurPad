@@ -66,7 +66,6 @@ export default function Editor({socket, notesId}){
     setSaveStatus('saving...');
     try{
       await api.put(`/notes/${notesId}`, {
-        title: "My Notes",
         content: jsonContent
       });
       console.log("Notes auto-saved successfully!");
@@ -84,7 +83,6 @@ export default function Editor({socket, notesId}){
       try {
           const json = editor.getJSON();
           await api.put(`/notes/${notesId}`, {
-              title: "My Notes",
               content: json,
           });
           console.log("Notes saved successfully!");

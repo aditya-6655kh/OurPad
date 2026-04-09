@@ -98,6 +98,23 @@ function App() {
     }
   };
 
+  const renameTitle = async (id, e) => {
+    e.stopPropagation();
+    const newTitle = prompt("Enter new title:");
+    if (!newTitle) return;
+    try {
+      await api.put(`/notes/${id}`, { title: newTitle });
+      setNotes((prev) =>
+        prev.map((note) =>
+          note.notes_id === id ? { ...note, title: newTitle } : note,
+        ),
+      );
+      if (socket) socket.emit("sidebar-change");
+    } catch (err) {
+      console.error("Error renaming note:", err);
+    }
+  };
+
   const handleLogOut = () => {
     // 4. FIX: Use the string 'token', not the variable!
     localStorage.removeItem("token");
@@ -138,6 +155,7 @@ function App() {
         onCreateNote={createNote}
         onDeleteNote={deleteNote}
         handleLogOut={handleLogOut}
+        renameTitle={renameTitle}
       />
     );
   }
@@ -166,6 +184,7 @@ function App() {
               key={currentNoteId}
               socket={socket}
               notesId={currentNoteId}
+              renameTitle={renameTitle}
             />
           )}
         </div>

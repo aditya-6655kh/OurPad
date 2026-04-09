@@ -1,4 +1,5 @@
 import React from "react";
+import api from "../api/axios";
 
 export default function Dashboard({
   notes,
@@ -6,6 +7,7 @@ export default function Dashboard({
   onCreateNote,
   onDeleteNote,
   handleLogOut,
+  renameTitle,
 }) {
   return (
     <div className="min-h-screen bg-gray-100 font-sans p-8">
@@ -56,6 +58,12 @@ export default function Dashboard({
                   {/* You could add a small preview of the note content here later */}
                 </div>
                 <div className="flex justify-end pt-4 border-t border-gray-100">
+                  <button
+                    onClick={(e) => renameTitle(note.notes_id, e)}
+                    className="text-gray-400 hover:text-blue-500 transition-colors text-sm font-medium px-2 py-1 rounded hover:bg-blue-50 opacity-0 group-hover:opacity-100"
+                  >
+                    Rename title
+                  </button>
                   <button
                     onClick={(e) => onDeleteNote(note.notes_id, e)}
                     className="text-gray-400 hover:text-red-500 transition-colors text-sm font-medium px-2 py-1 rounded hover:bg-red-50 opacity-0 group-hover:opacity-100"
