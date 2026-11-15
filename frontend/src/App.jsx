@@ -1,23 +1,23 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { io } from "socket.io-client";
 import "./App.css";
 import Editor from "./components/Editor";
 import api from "./api/axios";
+import { SERVER_URL } from "./api/config";
 import Auth from "./components/Auth";
 import Landing from "./pages/Landing";
-import Dashboard from "./pages/Dashboard";
+import Dashboard_changed from "./pages/Dashboard_changed";
+
 function App() {
-  // 1. FIX: Check localStorage immediately on load so we survive refreshes!
   const [token, setToken] = useState(localStorage.getItem("token"));
   const [showAuth, setShowAuth] = useState(false);
-
-  // 2. FIX: Move socket into state so we can control exactly WHEN it connects
-  const [socket, setSocket] = useState(null);
 
   const [notes, setNotes] = useState([]);
   const [currentNoteId, setCurrentNoteId] = useState(null);
 
-  // Wrap fetchNotes in useCallback so we can safely use it inside useEffect
+  // ── Minimal Socket.IO — sidebar refresh only ──────────────────────────────
+  const socketRef = useRef(null);
+
   const fetchNotes = useCallback(async () => {
     try {
       const res = await api.get("/notes");
@@ -32,34 +32,26 @@ function App() {
         );
       }
     }
-  }, [currentNoteId]);
+  }, []);
 
-  // 3. FIX: Only connect WebSockets and fetch notes IF we have a token
   useEffect(() => {
-    if (!token) return; // Stop here if not logged in
+    if (!token) return;
 
-    // Fetch notes once we know we are logged in
-    fetchNotes();
+    const initialFetch = setTimeout(fetchNotes, 0);
 
-    // Connect socket WITH the VIP token!
-    const newSocket = io("http://localhost:5000", {
+    // Connect Socket.IO — used ONLY for sidebar refresh events
+    const newSocket = io(SERVER_URL, {
       auth: { token: token },
     });
 
-    setSocket(newSocket);
+    socketRef.current = newSocket;
 
-    newSocket.on("connect", () => {
-      console.log("Connected to server with ID:", newSocket.id);
-    });
+    newSocket.on("refresh-sidebar", fetchNotes);
 
-    newSocket.on("refresh-sidebar", () => {
-      console.log("another user changed the sidebar, refreshing notes list...");
-      fetchNotes();
-    });
-
-    // Cleanup when component unmounts or token changes
     return () => {
+      clearTimeout(initialFetch);
       newSocket.disconnect();
+      socketRef.current = null;
     };
   }, [token, fetchNotes]);
 
@@ -69,7 +61,7 @@ function App() {
       const newNote = res.data;
       setNotes((prev) => [newNote, ...prev]);
       setCurrentNoteId(newNote.notes_id);
-      if (socket) socket.emit("sidebar-change");
+      socketRef.current?.emit("sidebar-change");
     } catch (err) {
       console.error("Error creating note:", err);
     }
@@ -90,11 +82,9 @@ function App() {
       await api.delete(`/notes/${id}`);
       setNotes((prev) => prev.filter((note) => note.notes_id !== id));
       if (currentNoteId === id) setCurrentNoteId(null);
-
-      if (socket) socket.emit("sidebar-change");
+      socketRef.current?.emit("sidebar-change");
     } catch (err) {
       console.error("Error deleting note:", err);
-      alert("Failed to delete the note. Please try again.");
     }
   };
 
@@ -109,25 +99,31 @@ function App() {
           note.notes_id === id ? { ...note, title: newTitle } : note,
         ),
       );
-      if (socket) socket.emit("sidebar-change");
+      socketRef.current?.emit("sidebar-change");
     } catch (err) {
       console.error("Error renaming note:", err);
     }
   };
 
   const handleLogOut = () => {
-    // 4. FIX: Use the string 'token', not the variable!
     localStorage.removeItem("token");
     setToken(null);
     setNotes([]);
     setCurrentNoteId(null);
     setShowAuth(false);
-    if (socket) socket.disconnect(); // Kill the socket connection
+    socketRef.current?.disconnect();
   };
 
-  // if (!token) {
-  //   return <Auth setToken={setToken} />;
-  // }
+  useEffect(() => {
+    const expire = () => {
+      setToken(null);
+      setNotes([]);
+      setCurrentNoteId(null);
+      setShowAuth(true);
+    };
+    window.addEventListener("auth-expired", expire);
+    return () => window.removeEventListener("auth-expired", expire);
+  }, []);
 
   if (!token) {
     if (showAuth) {
@@ -149,7 +145,7 @@ function App() {
 
   if (!currentNoteId) {
     return (
-      <Dashboard
+      <Dashboard_changed
         notes={notes}
         onSelectNote={setCurrentNoteId}
         onCreateNote={createNote}
@@ -161,35 +157,68 @@ function App() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-gray-100 font-sans">
-      <div className="bg-white flex items-center justify-between p-4 border-b border-gray-300 shrink-0 shadow-sm">
-        <button
-          onClick={() => setCurrentNoteId(null)}
-          className="text-sm text-gray-600 hover:text-gray-900 font-medium px-4 py-2 rounded-md hover:bg-gray-100 transition-colors border border-transparent hover:border-gray-200 flex items-center gap-2"
-        >
-          &larr; Back to Dashboard
-        </button>
-        <button
-          onClick={handleLogOut}
-          className="text-sm text-red-600 hover:text-red-700 font-bold px-4 py-2 rounded-md hover:bg-red-50 transition-colors border border-transparent hover:border-red-100"
-        >
-          Logout
-        </button>
-      </div>
+  <div style={{
+    background: "linear-gradient(135deg, #0f0f0f 0%, #161616 50%, #1a1a1a 100%)",
+    minHeight: "100vh",
+    fontFamily: "'DM Sans', sans-serif",
+  }}>
+    {/* Navbar */}
+    <div style={{
+      background: "rgba(255,255,255,0.03)",
+      borderBottom: "0.5px solid rgba(255,255,255,0.08)",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      padding: "12px 24px",
+    }}>
+      <button
+        onClick={() => setCurrentNoteId(null)}
+        style={{
+          background: "transparent",
+          border: "0.5px solid rgba(255,255,255,0.1)",
+          color: "#6b6662",
+          fontFamily: "'DM Sans', sans-serif",
+          fontSize: "13px",
+          fontWeight: 500,
+          padding: "7px 14px",
+          borderRadius: "8px",
+          cursor: "pointer",
+        }}
+        onMouseEnter={(e) => { e.target.style.color = "#e8e3dc"; e.target.style.borderColor = "rgba(255,255,255,0.2)"; }}
+        onMouseLeave={(e) => { e.target.style.color = "#6b6662"; e.target.style.borderColor = "rgba(255,255,255,0.1)"; }}
+      >
+        ← Back to Dashboard
+      </button>
+      <button
+        onClick={handleLogOut}
+        style={{
+          background: "transparent",
+          border: "none",
+          color: "#6b6662",
+          fontFamily: "'DM Sans', sans-serif",
+          fontSize: "13px",
+          fontWeight: 500,
+          padding: "7px 14px",
+          borderRadius: "8px",
+          cursor: "pointer",
+        }}
+        onMouseEnter={(e) => { e.target.style.color = "#ef4444"; }}
+        onMouseLeave={(e) => { e.target.style.color = "#6b6662"; }}
+      >
+        Logout
+      </button>
+    </div>
 
-      <div className="flex-1 p-8 overflow-y-auto w-full">
-        <div className="max-w-4xl mx-auto">
-          {socket && (
-            <Editor
-              key={currentNoteId}
-              socket={socket}
-              notesId={currentNoteId}
-              renameTitle={renameTitle}
-            />
-          )}
-        </div>
+    {/* Editor area — no socket prop needed, Yjs handles sync internally */}
+    <div style={{ padding: "32px", overflowY: "auto" }}>
+      <div style={{ maxWidth: "860px", margin: "0 auto" }}>
+        <Editor
+          key={currentNoteId}
+          notesId={currentNoteId}
+        />
       </div>
     </div>
+  </div>
   );
 }
 

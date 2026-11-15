@@ -1,7 +1,8 @@
 import axios from "axios";
+import { SERVER_URL } from "./config";
 
 const api = axios.create({
-  baseURL: "http://localhost:5000/api",
+  baseURL: `${SERVER_URL}/api`,
   withCredentials: true,
 });
 
@@ -23,9 +24,9 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    if (error.response.status === 401) {
+    if (error.response?.status === 401) {
       localStorage.removeItem("token");
-      window.location.href = "/login";
+      window.dispatchEvent(new Event("auth-expired"));
     }
     return Promise.reject(error);
   },

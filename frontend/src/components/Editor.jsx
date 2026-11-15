@@ -1,162 +1,315 @@
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { FloatingMenu, BubbleMenu } from '@tiptap/react/menus'
-import { useEffect, useState, useRef } from "react";
-import axios from "axios";
-import api from "../api/axios";
+import Collaboration from "@tiptap/extension-collaboration";
+import { useEffect, useState } from "react";
+import useYjs from "../hooks/useYjs";
+import "./Editor.css";
 
-export default function Editor({socket, notesId}){
-  // const [notesId, setNotesId] = useState(null);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState('saved');
-  const typingTimeoutRef = useRef(null);
+// ── Ember Dark design tokens ──────────────────────────────────────────────────
+const theme = {
+  surface:      'rgba(255,255,255,0.04)',
+  border:       '0.5px solid rgba(255,255,255,0.08)',
+  borderHover:  '0.5px solid rgba(217,119,6,0.5)',
+  accent:       '#d97706',
+  accentSoft:   'rgba(217,119,6,0.12)',
+  accentText:   '#f59e0b',
+  textPrimary:  '#f0ece6',
+  textMuted:    '#6b6662',
+  font:         "'DM Sans', sans-serif",
+  toolbar:      'rgba(255,255,255,0.03)',
+  divider:      'rgba(255,255,255,0.06)',
+};
 
+// ── Small helper: toolbar button ─────────────────────────────────────────────
+function ToolbarButton({ active, onClick, children, label, disabled }) {
+  const [hovered, setHovered] = useState(false);
 
-  const editor = useEditor({
-      extensions: [StarterKit],
-      content: '<p> Loading your notes.. </p>',
-      editorProps: {
-          attributes: {
-              class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl m-5 focus:outline-none',
-          }
-      },
-      onUpdate: ({editor}) => {
-        // console.log("Editor content updated:", editor.getJSON());
-        const json = editor.getJSON();
-        // immidiately send the data one user wrote to another user
-        if(socket && notesId) {
-          console.log('frontend sending data to server...');
-          socket.emit("send-changes", { content: json, noteId: notesId });
-        }
-
-        // change status to unsaved
-        setSaveStatus('unsaved changes');
-        
-        // clear previous timeout if it exists
-        if(typingTimeoutRef.current){
-          clearTimeout(typingTimeoutRef.current);
-        }
-
-        // set a new timeout to change status back to be saved after 2 seconds of inactivity
-        typingTimeoutRef.current = setTimeout(() => {
-          autoSaveNotes(json);
-        }, 2000);
-      }
-  });
-
-  useEffect(() => {
-    if(!socket || !editor) return;
-
-    const handleReceivedChanges = (content) => {
-      console.log("frontend received data from server, updating editor...");
-      editor.commands.setContent(content, false); // false to prevent triggering update event
-    }
-
-    socket.on('receive-changes', handleReceivedChanges);
-
-    return () => {
-      socket.off('receive-changes', handleReceivedChanges);
-    }
-  }, [socket, editor]);
-
-
-  const autoSaveNotes = async (jsonContent) => {
-    if(!notesId) return;
-
-    setSaveStatus('saving...');
-    try{
-      await api.put(`/notes/${notesId}`, {
-        content: jsonContent
-      });
-      console.log("Notes auto-saved successfully!");
-      setSaveStatus('saved');
-    } catch (err) {
-      console.error("Error auto-saving notes:", err);
-      setSaveStatus('save failed');
-    }
-  }
-
-  const saveNotes = async () => {
-      if(!editor || !notesId) return;
-
-      setIsSaving(true);
-      try {
-          const json = editor.getJSON();
-          await api.put(`/notes/${notesId}`, {
-              content: json,
-          });
-          console.log("Notes saved successfully!");
-      }catch(err) {
-          console.error("Error saving notes:", err);
-      } finally {
-          setIsSaving(false);
-      }
-  }
-
-  useEffect(() => {
-    if(!notesId || !editor) return;
-
-    const fetchSpecificNote = async () => {
-      try{
-        const res = await api.get(`/notes/${notesId}`);
-        const myNote = res.data;
-
-        editor.commands.setContent(myNote.content || "<p>Empty Note</p>");
-        setSaveStatus('saved');
-
-        if(socket) socket.emit('join-note', notesId);
-      }catch(err){
-        console.error("Error fetching specific note:", err);
-        editor.commands.setContent("<p>Error loading note</p>");
-      }
-    }
-
-    fetchSpecificNote();
-  }, [notesId, editor, socket]);
-
-  if(!editor) return null;
+  const style = {
+    padding:        '4px 12px',
+    borderRadius:   6,
+    fontSize:       13,
+    fontWeight:     500,
+    fontFamily:     theme.font,
+    cursor:         'pointer',
+    transition:     'all 0.15s ease',
+    border:         active
+                      ? `0.5px solid ${theme.accent}`
+                      : `0.5px solid rgba(255,255,255,0.1)`,
+    background:     active
+                      ? theme.accentSoft
+                      : hovered
+                        ? 'rgba(255,255,255,0.06)'
+                        : 'transparent',
+    color:          active ? theme.accentText : theme.textPrimary,
+  };
 
   return (
-    <div className="border border-gray-300 rounded-lg overflow-hidden bg-white shadow-sm">
-      
-      {/* Toolbar */}
-      <div className="bg-gray-50 border-b border-gray-300 p-2 flex justify-between items-center">
-        <div className="flex gap-2">
-          <button 
-            onClick={() => editor.chain().focus().toggleBold().run()} 
-            className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-              editor.isActive('bold') ? 'bg-gray-300 text-gray-900' : 'bg-white text-gray-700 hover:bg-gray-200 border border-gray-200'
-            }`}
-          >
-            Bold
-          </button>
-          <button 
-            onClick={() => editor.chain().focus().toggleItalic().run()} 
-            className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
-              editor.isActive('italic') ? 'bg-gray-300 text-gray-900' : 'bg-white text-gray-700 hover:bg-gray-200 border border-gray-200'
-            }`}
-          >
-            Italic
-          </button>
-        </div>
-
-        {/* The New Save Button 
-        <button 
-          onClick={saveNotes}
-          disabled={isSaving}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-1 rounded-md text-sm font-medium transition-colors disabled:bg-blue-400"
-        >
-          {isSaving ? 'Saving...' : 'Save Note'}
-        </button>
-        */}
-
-        <div className="text-gray-500 text-sm">
-          {saveStatus}
-        </div>
-      </div>
-      
-      {/* Typing Area */}
-      <EditorContent editor={editor} />
-    </div>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={Boolean(active)}
+      disabled={disabled}
+      style={{ ...style, opacity: disabled ? 0.45 : 1, cursor: disabled ? 'not-allowed' : 'pointer' }}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {children}
+    </button>
   );
-};
+}
+
+// ── Connection status badge ───────────────────────────────────────────────────
+function StatusBadge({ isConnected, isSynced }) {
+  let label, color, dot;
+
+  if (!isConnected) {
+    label = 'connecting…';
+    color = theme.textMuted;
+    dot   = theme.textMuted;
+  } else if (!isSynced) {
+    label = 'syncing…';
+    color = theme.accentText;
+    dot   = theme.accent;
+  } else {
+    label = 'synced';
+    color = '#4ade80';
+    dot   = '#4ade80';
+  }
+
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontFamily: theme.font, color }}>
+      <span style={{
+        width: 6, height: 6, borderRadius: '50%',
+        background: dot,
+        boxShadow: `0 0 6px ${dot}`,
+        display: 'inline-block',
+        animation: !isSynced ? 'pulse 1s infinite' : 'none',
+      }} />
+      {label}
+    </span>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+export default function Editor({ notesId }) {
+  const { ydoc, isConnected, isSynced } = useYjs(notesId);
+
+  // ── TipTap editor with Yjs Collaboration ──────────────────────────────────
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        // Disable built-in history — Yjs handles undo/redo via CRDT
+        undoRedo: false,
+      }),
+      ...(ydoc
+        ? [
+            Collaboration.configure({
+              document: ydoc,
+            }),
+          ]
+        : []),
+    ],
+    editable: false,
+    editorProps: {
+      attributes: {
+        class: 'editor-document focus:outline-none',
+      },
+    },
+  }, [ydoc]); // Re-create editor when ydoc changes
+
+  useEffect(() => {
+    editor?.setEditable(Boolean(ydoc && isSynced));
+  }, [editor, ydoc, isSynced]);
+
+  const toolbar = useEditorState({
+    editor,
+    selector: ({ editor }) => ({
+      bold: editor?.isActive('bold') ?? false,
+      italic: editor?.isActive('italic') ?? false,
+      h1: editor?.isActive('heading', { level: 1 }) ?? false,
+      h2: editor?.isActive('heading', { level: 2 }) ?? false,
+      bulletList: editor?.isActive('bulletList') ?? false,
+      blockquote: editor?.isActive('blockquote') ?? false,
+      code: editor?.isActive('code') ?? false,
+    }),
+  });
+  const canEdit = Boolean(ydoc && isSynced);
+
+  if (!editor) return null;
+
+  // ── Styles ──────────────────────────────────────────────────────────────────
+  const wrapperStyle = {
+    border:           theme.border,
+    borderRadius:     12,
+    overflow:         'hidden',
+    background:       theme.surface,
+    backdropFilter:   'blur(12px)',
+    WebkitBackdropFilter: 'blur(12px)',
+    boxShadow:        '0 4px 24px rgba(0,0,0,0.4)',
+    fontFamily:       theme.font,
+  };
+
+  const toolbarStyle = {
+    background:     theme.toolbar,
+    borderBottom:   `0.5px solid ${theme.divider}`,
+    padding:        '8px 12px',
+    display:        'flex',
+    justifyContent: 'space-between',
+    alignItems:     'center',
+    gap:            8,
+    flexWrap:       'wrap',
+  };
+
+  const editorAreaStyle = {
+    '--tw-prose-body':        theme.textPrimary,
+    '--tw-prose-headings':    '#ffffff',
+    '--tw-prose-bold':        '#ffffff',
+    '--tw-prose-links':       theme.accentText,
+    '--tw-prose-code':        theme.accentText,
+    '--tw-prose-quotes':      theme.textMuted,
+    '--tw-prose-counters':    theme.textMuted,
+    '--tw-prose-bullets':     theme.accent,
+    '--tw-prose-hr':          theme.divider,
+    color:                    theme.textPrimary,
+    caretColor:               theme.accent,
+    minHeight:                320,
+    padding:                  '4px 0',
+  };
+
+  return (
+    <>
+      {/* Inject keyframe for pulsing dot + override prose colours */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap');
+
+        @keyframes pulse {
+          0%, 100% { opacity: 1; }
+          50%       { opacity: 0.3; }
+        }
+
+        /* Force TipTap content to use dark-theme colours */
+        .ember-editor .ProseMirror {
+          color: ${theme.textPrimary};
+          font-family: ${theme.font};
+          caret-color: ${theme.accent};
+        }
+        .ember-editor .ProseMirror p       { color: ${theme.textPrimary}; }
+        .ember-editor .ProseMirror h1,
+        .ember-editor .ProseMirror h2,
+        .ember-editor .ProseMirror h3      { color: #ffffff; }
+        .ember-editor .ProseMirror strong  { color: #ffffff; }
+        .ember-editor .ProseMirror em      { color: #d4cfc8; }
+        .ember-editor .ProseMirror a       { color: ${theme.accentText}; }
+        .ember-editor .ProseMirror code    { color: ${theme.accentText}; background: rgba(217,119,6,0.1); border-radius: 4px; padding: 1px 5px; }
+        .ember-editor .ProseMirror blockquote {
+          border-left: 3px solid ${theme.accent};
+          color: ${theme.textMuted};
+          padding-left: 14px;
+          font-style: italic;
+        }
+        .ember-editor .ProseMirror ul li::marker,
+        .ember-editor .ProseMirror ol li::marker {
+          color: ${theme.accent};
+        }
+        .ember-editor .ProseMirror hr {
+          border-color: ${theme.divider};
+        }
+        /* Selection highlight */
+        .ember-editor .ProseMirror ::selection {
+          background: rgba(217,119,6,0.25);
+        }
+        /* Placeholder shimmer when empty */
+        .ember-editor .ProseMirror p.is-editor-empty:first-child::before {
+          content: attr(data-placeholder);
+          color: ${theme.textMuted};
+          pointer-events: none;
+          float: left;
+          height: 0;
+        }
+      `}</style>
+
+      <div style={wrapperStyle} className="ember-editor">
+
+        {/* ── Toolbar ─────────────────────────────────────────────────────── */}
+        <div style={toolbarStyle}>
+          <div role="group" aria-label="Text formatting" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <ToolbarButton
+              active={toolbar?.bold}
+              label="Bold"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+            >
+              <strong>B</strong>
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.italic}
+              label="Italic"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+            >
+              <em>I</em>
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.h1}
+              label="Heading 1"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            >
+              H1
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.h2}
+              label="Heading 2"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            >
+              H2
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.bulletList}
+              label="Bullet list"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+            >
+              • List
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.blockquote}
+              label="Blockquote"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+              ❝
+            </ToolbarButton>
+
+            <ToolbarButton
+              active={toolbar?.code}
+              label="Inline code"
+              disabled={!canEdit}
+              onClick={() => editor.chain().focus().toggleCode().run()}
+            >
+              {'</>'}
+            </ToolbarButton>
+          </div>
+
+          {/* Connection / sync status */}
+          <StatusBadge isConnected={isConnected} isSynced={isSynced} />
+        </div>
+
+        {/* ── Typing area ──────────────────────────────────────────────────── */}
+        <div style={editorAreaStyle}>
+          <EditorContent editor={editor} />
+        </div>
+
+      </div>
+    </>
+  );
+}

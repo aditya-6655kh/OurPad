@@ -22,7 +22,7 @@ export default function Auth({ setToken }) {
       localStorage.setItem("token", token);
       setToken(token);
     } catch (err) {
-      setError(err.response.data.message || "Something went wrong");
+      setError(err.response?.data?.message || "Something went wrong");
       console.log(err);
     }
   };
@@ -53,6 +53,14 @@ export default function Auth({ setToken }) {
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
             />
           </div>
+          {!isLogin && (
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium text-gray-700">Email</label>
+              <input id="email" type="email" required value={userDetail.email}
+                onChange={(e) => setUserDetail({ ...userDetail, email: e.target.value })}
+                className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md" />
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700">
               Password

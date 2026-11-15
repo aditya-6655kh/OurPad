@@ -1,1 +1,6 @@
 .env
+
+# Local project activity log
+/WORK_LOG.md
+AGENTS.md
+PROJECT_PROGRESS.md

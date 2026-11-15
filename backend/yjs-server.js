@@ -1,0 +1,170 @@
+const Y = require('yjs');
+const sync = require('y-protocols/dist/sync.cjs');
+const awarenessProtocol = require('y-protocols/dist/awareness.cjs');
+const encoding = require('lib0/dist/encoding.cjs');
+const decoding = require('lib0/dist/decoding.cjs');
+const { getSchema } = require('@tiptap/core');
+const { StarterKit } = require('@tiptap/starter-kit');
+const { prosemirrorJSONToYDoc } = require('y-prosemirror');
+const db = require('./config/db');
+
+const schema = getSchema([StarterKit.configure({ undoRedo: false })]);
+const rooms = new Map();
+const roomPattern = /^note-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+function send(conn, message) {
+  if (conn.readyState === 1) conn.send(message, error => { if (error) conn.terminate(); });
+}
+function broadcast(room, message, except) {
+  for (const conn of room.conns.keys()) if (conn !== except) send(conn, message);
+}
+function destroyRoom(room) {
+  clearTimeout(room.timer);
+  room.awareness.destroy();
+  room.doc.destroy();
+  rooms.delete(room.name);
+}
+function scheduleSave(room) {
+  clearTimeout(room.timer);
+  room.timer = setTimeout(() => persist(room), 2000);
+  room.timer.unref();
+}
+// Serialize writes so a slow earlier save cannot overwrite newer edits.
+function persist(room) {
+  room.saving = room.saving.then(async () => {
+    if (room.dirty) {
+      const revision = room.revision;
+      const state = Buffer.from(Y.encodeStateAsUpdate(room.doc));
+      try {
+        await db.query('UPDATE notes SET yjs_state=$1, updated_at=current_timestamp WHERE notes_id=$2', [state, room.id]);
+        if (room.revision === revision) room.dirty = false;
+      } catch (error) {
+        console.error('[yjs] Save failed:', error.message);
+        scheduleSave(room);
+        return; // Retain the document in memory for retry.
+      }
+    }
+    if (!room.conns.size && !room.dirty && rooms.get(room.name) === room) destroyRoom(room);
+  });
+  return room.saving;
+}
+function getRoom(name, id) {
+  if (rooms.has(name)) return rooms.get(name);
+  const doc = new Y.Doc();
+  const awareness = new awarenessProtocol.Awareness(doc);
+  awareness.setLocalState(null);
+  const room = { name, id, doc, awareness, conns: new Map(), saving: Promise.resolve(), dirty: false, revision: 0 };
+  rooms.set(name, room);
+  room.ready = (async () => {
+    const result = await db.query('SELECT yjs_state, content FROM notes WHERE notes_id=$1', [id]);
+    if (!result.rows.length) throw new Error('Note no longer exists');
+    const note = result.rows[0];
+    if (note.yjs_state) {
+      Y.applyUpdate(doc, new Uint8Array(note.yjs_state));
+    } else {
+      // Seed once on the server, including an empty paragraph for new notes.
+      // Clients never race to insert the same legacy content.
+      const content = note.content?.type === 'doc' ? note.content : { type: 'doc', content: [{ type: 'paragraph' }] };
+      const initial = prosemirrorJSONToYDoc(schema, content, 'default');
+      Y.applyUpdate(doc, Y.encodeStateAsUpdate(initial));
+      initial.destroy();
+      await db.query('UPDATE notes SET yjs_state=$1 WHERE notes_id=$2', [Buffer.from(Y.encodeStateAsUpdate(doc)), id]);
+    }
+    doc.on('update', (update, origin) => {
+      room.dirty = true;
+      room.revision++;
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      sync.writeUpdate(encoder, update);
+      broadcast(room, encoding.toUint8Array(encoder), origin);
+      scheduleSave(room);
+    });
+    awareness.on('update', ({ added, updated, removed }, origin) => {
+      const controlled = room.conns.get(origin);
+      if (controlled) {
+        added.forEach(id => controlled.add(id));
+        removed.forEach(id => controlled.delete(id));
+      }
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 1);
+      encoding.writeVarUint8Array(encoder, awarenessProtocol.encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]));
+      broadcast(room, encoding.toUint8Array(encoder));
+    });
+  })().catch(error => { destroyRoom(room); throw error; });
+  return room;
+}
+
+async function setupWSConnection(conn, req) {
+  conn.pause();
+  conn.on('error', () => conn.terminate());
+  let room;
+  try {
+    const name = new URL(req.url, 'http://localhost').pathname.slice(1);
+    const id = roomPattern.exec(name)?.[1];
+    if (!id || !req.user?.id) return conn.close(1008, 'Invalid note or user');
+    const allowed = await db.query('SELECT notes_id FROM notes WHERE notes_id=$1 AND user_id=$2', [id, req.user.id]);
+    if (!allowed.rows.length) return conn.close(1008, 'Note not found');
+    if (conn.readyState !== 1) return;
+    room = getRoom(name, id);
+    await room.ready;
+    if (conn.readyState !== 1) {
+      if (!room.conns.size) await persist(room);
+      return;
+    }
+    room.conns.set(conn, new Set());
+    let closed = false;
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(heartbeat);
+      const controlled = room.conns.get(conn);
+      room.conns.delete(conn);
+      awarenessProtocol.removeAwarenessStates(room.awareness, [...(controlled || [])], null);
+      if (!room.conns.size) { clearTimeout(room.timer); persist(room); }
+    };
+    let alive = true;
+    const heartbeat = setInterval(() => {
+      if (!alive) return conn.terminate();
+      alive = false;
+      conn.ping();
+    }, 30000);
+    heartbeat.unref();
+    conn.on('pong', () => { alive = true; });
+    conn.once('close', cleanup);
+    conn.on('message', message => {
+      try {
+        const decoder = decoding.createDecoder(new Uint8Array(message));
+        const type = decoding.readVarUint(decoder);
+        if (type === 0) {
+          const encoder = encoding.createEncoder();
+          encoding.writeVarUint(encoder, 0);
+          sync.readSyncMessage(decoder, encoder, room.doc, conn);
+          if (encoding.length(encoder) > 1) send(conn, encoding.toUint8Array(encoder));
+        } else if (type === 1) {
+          awarenessProtocol.applyAwarenessUpdate(room.awareness, decoding.readVarUint8Array(decoder), conn);
+        } else {
+          conn.close(1003, 'Unsupported message');
+        }
+      } catch {
+        conn.close(1003, 'Invalid sync message');
+      }
+    });
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 0);
+    sync.writeSyncStep1(encoder, room.doc);
+    send(conn, encoding.toUint8Array(encoder));
+    const states = [...room.awareness.getStates().keys()];
+    if (states.length) {
+      const awarenessEncoder = encoding.createEncoder();
+      encoding.writeVarUint(awarenessEncoder, 1);
+      encoding.writeVarUint8Array(awarenessEncoder, awarenessProtocol.encodeAwarenessUpdate(room.awareness, states));
+      send(conn, encoding.toUint8Array(awarenessEncoder));
+    }
+  } catch (error) {
+    console.error('[yjs] Connection failed:', error.message);
+    conn.close(1011, 'Unable to load note');
+  } finally {
+    conn.resume();
+  }
+}
+module.exports = { setupWSConnection };

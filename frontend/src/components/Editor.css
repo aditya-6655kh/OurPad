@@ -1,0 +1,58 @@
+/* TipTap content needs explicit typography after Tailwind's reset. */
+.ember-editor .editor-document {
+  min-height: 280px;
+  margin: 20px;
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.ember-editor .editor-document p { margin: 0.65em 0; }
+.ember-editor .editor-document h1,
+.ember-editor .editor-document h2,
+.ember-editor .editor-document h3,
+.ember-editor .editor-document h4,
+.ember-editor .editor-document h5,
+.ember-editor .editor-document h6 {
+  margin: 1em 0 0.45em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.ember-editor .editor-document h1 { font-size: 2em; }
+.ember-editor .editor-document h2 { font-size: 1.5em; }
+.ember-editor .editor-document h3 { font-size: 1.25em; }
+.ember-editor .editor-document h4 { font-size: 1.125em; }
+.ember-editor .editor-document h5,
+.ember-editor .editor-document h6 { font-size: 1em; }
+
+.ember-editor .editor-document ul,
+.ember-editor .editor-document ol {
+  margin: 0.75em 0;
+  padding-left: 1.75em;
+  list-style-position: outside;
+}
+.ember-editor .editor-document ul { list-style-type: disc; }
+.ember-editor .editor-document ul ul { list-style-type: circle; }
+.ember-editor .editor-document ol { list-style-type: decimal; }
+.ember-editor .editor-document li { display: list-item; }
+.ember-editor .editor-document li p { margin: 0.2em 0; }
+.ember-editor .editor-document blockquote { margin: 1em 0; }
+.ember-editor .editor-document code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+.ember-editor .editor-document pre {
+  margin: 1em 0;
+  padding: 1em;
+  border-radius: 8px;
+  background: #0f0f0f;
+  overflow-x: auto;
+}
+.ember-editor .editor-document pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+.ember-editor .editor-document hr { margin: 1.5em 0; }
+.ember-editor .editor-document > :first-child { margin-top: 0; }
+.ember-editor button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }

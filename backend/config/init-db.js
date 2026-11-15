@@ -14,6 +14,7 @@ let createTablesQuery = `
         user_id UUID not null references users(id) on delete cascade,
         title varchar(255) default 'Untitled Note',
         content JSONB default '{}'::jsonb,
+        yjs_state BYTEA,
         created_at timestamp default current_timestamp,
         updated_at timestamp default current_timestamp
     );
