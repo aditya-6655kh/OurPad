@@ -1,0 +1,27 @@
+.ourpad-app { min-height: 100vh; background: linear-gradient(135deg, #0f0f0f, #1a1a1a); color: #f0ece6; font-family: 'DM Sans', sans-serif; }
+.ourpad-app button, .share-dialog button, .share-dialog select { border: 1px solid #ffffff25; border-radius: 7px; padding: 8px 12px; background: #ffffff08; color: inherit; cursor: pointer; font-size: 13px; }
+.ourpad-app button:hover, .share-dialog button:hover { border-color: #d97706; }
+.ourpad-app button:focus-visible, .share-dialog :focus-visible { outline: 2px solid #f59e0b; outline-offset: 3px; }
+.ourpad-app .primary, .share-dialog .primary { background: #d97706; color: #111; font-weight: 600; border-color: #d97706; }
+.share-dialog button:disabled { opacity: .5; cursor: wait; }
+.notes-dashboard { max-width: 1152px; margin: auto; padding: 32px 24px; }
+.dashboard-heading, .dashboard-actions, .editor-nav, .share-heading, .share-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dashboard-heading h1 { font-size: 30px; font-weight: 700; }.dashboard-heading h1 span { color: #d97706; }
+.dashboard-heading p, .empty-notes { color: #aaa298; font-size: 14px; }
+.notes-section { margin-top: 36px; }.notes-section h2 { font-size: 20px; margin-bottom: 16px; font-weight: 600; }.notes-section small { font-size: 13px; color: #aaa298; margin-left: 8px; }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.notes-grid .note-card { border: 1px solid #ffffff18; border-radius: 12px; background: #ffffff06; padding: 16px; }
+.notes-grid .note-open { text-align: left; width: 100%; min-height: 95px; border: 0; background: none; padding: 0; }
+.note-open h3 { font-size: 17px; margin-bottom: 10px; overflow-wrap: anywhere; }.note-open span { font-size: 12px; color: #aaa298; }
+.note-actions { display: flex; gap: 6px; border-top: 1px solid #ffffff12; padding-top: 12px; }.note-actions button { padding: 5px 10px; }
+.empty-notes { padding: 24px; border: 1px dashed #ffffff25; border-radius: 12px; }
+.editor-nav { padding: 12px 24px; border-bottom: 1px solid #ffffff18; }.editor-nav strong { overflow-wrap: anywhere; }.editor-nav > div { display: flex; gap: 8px; }
+.editor-main { max-width: 910px; margin: auto; padding: 24px; }
+.app-notice { padding: 12px 24px; background: #42280f; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.share-dialog { margin: auto; padding: 24px; width: min(580px, calc(100% - 32px)); max-height: 90vh; overflow-y: auto; color: #f0ece6; background: #1b1b1b; border: 1px solid #ffffff25; border-radius: 14px; }
+.share-dialog::backdrop { background: #000a; }.share-heading h2 { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.share-dialog p { color: #bcb4a9; font-size: 14px; line-height: 1.6; margin: 16px 0; }.share-dialog .share-error { color: #fca5a5; }
+.share-form { display: grid; gap: 10px; margin: 20px 0; }.share-form label { font-size: 13px; }
+.share-form input { background: #111; border: 1px solid #ffffff30; border-radius: 7px; padding: 10px; width: 100%; color: #fff; }.share-dialog select { background: #222; }
+.share-dialog h3 { margin: 20px 0 8px; font-weight: 600; }.member-list { list-style: none; padding: 0; }.member-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid #ffffff15; padding: 12px 0; }.member-list li > div { flex: 1; min-width: 150px; }.member-list small { display: block; color: #aaa; font-size: 12px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .notes-dashboard { padding: 24px 16px; }.editor-main { padding: 16px 8px; }.editor-nav { padding: 12px; }.share-dialog { padding: 18px; } }

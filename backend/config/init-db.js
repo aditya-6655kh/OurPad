@@ -25,6 +25,7 @@ let createTablesQuery = `
 async function initDB() {
     try {
         await db.query(createTablesQuery);
+        await db.query(require('fs').readFileSync(require('path').join(__dirname, '../migrations/add_note_members.sql'), 'utf8'));
         console.log("Tables created successfully");
         process.exit(0);
     } catch (err) {

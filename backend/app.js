@@ -8,6 +8,7 @@ const cors = require("cors");
 const jwt = require("jsonwebtoken");
 const morgan = require("morgan");
 const db = require("./config/db");
+const { events: noteEvents } = require("./services/note-access");
 const { setupWSConnection } = require("./yjs-server");
 
 const app = express();
@@ -43,10 +44,11 @@ io.use((socket, next) => {
 
 io.on("connection", (socket) => {
   socket.join(`user:${socket.user.id}`);
-  // Sidebar refresh — only event handled over Socket.IO
-  socket.on("sidebar-change", () => {
-    socket.to(`user:${socket.user.id}`).emit("refresh-sidebar");
-  });
+
+});
+
+noteEvents.on('changed', ({ noteId, userIds = [] }) => {
+  for (const id of new Set(userIds)) io.to(`user:${id}`).emit('refresh-sidebar', { noteId });
 });
 
 // ── WebSocket upgrade for Yjs (y-websocket protocol) ─────────────────────────
@@ -109,6 +111,7 @@ app.use("/api", require("./routes/users"));
 async function start() {
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET is required");
   await db.query("SELECT yjs_state FROM notes LIMIT 0");
+  await db.query("SELECT role FROM note_members LIMIT 0");
   server.listen(PORT, () => console.log(`Server is running on port ${PORT}`));
 }
 if (require.main === module) {

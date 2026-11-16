@@ -56,3 +56,10 @@
 .ember-editor .editor-document hr { margin: 1.5em 0; }
 .ember-editor .editor-document > :first-child { margin-top: 0; }
 .ember-editor button:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+
+.presence-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #c5bfb6; font-size: 13px; margin: 12px 0; }
+.presence-person { border: 1px solid; border-radius: 20px; padding: 3px 10px; }
+.note-alert { color: #fecaca; padding: 16px; background: #451a1a; border-radius: 8px; }
+.note-status { color: #c5bfb6; padding: 12px 0; }
+.collaboration-carets__caret { border-left: 1px solid; border-right: 1px solid; margin-left: -1px; margin-right: -1px; pointer-events: none; position: relative; word-break: normal; }
+.collaboration-carets__label { position: absolute; top: -1.5em; left: -1px; font: 600 12px/1.2 sans-serif; color: #111; padding: 2px 5px; border-radius: 3px 3px 3px 0; white-space: nowrap; user-select: none; }

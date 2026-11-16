@@ -1,6 +1,7 @@
 import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Collaboration from "@tiptap/extension-collaboration";
+import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { useEffect, useState } from "react";
 import useYjs from "../hooks/useYjs";
 import "./Editor.css";
@@ -94,8 +95,18 @@ function StatusBadge({ isConnected, isSynced }) {
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
-export default function Editor({ notesId }) {
-  const { ydoc, isConnected, isSynced } = useYjs(notesId);
+export default function Editor({ notesId, role, user }) {
+  const connection = useYjs(notesId);
+  if (connection?.error) return <p role="alert" className="note-alert">{connection.error}</p>;
+  if (!connection?.ready || !user) return <p className="note-status">Connecting to your note…</p>;
+  return <CollaborativeEditor connection={connection} role={role} user={user} />;
+}
+
+function CollaborativeEditor({ connection, role, user }) {
+  const { ydoc, provider, isConnected, isSynced, people } = connection;
+  const colors = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#e879f9'];
+  const hash = [...user.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  const color = colors[hash % colors.length];
 
   // ── TipTap editor with Yjs Collaboration ──────────────────────────────────
   const editor = useEditor({
@@ -109,6 +120,7 @@ export default function Editor({ notesId }) {
             Collaboration.configure({
               document: ydoc,
             }),
+            CollaborationCaret.configure({ provider, user: { id: user.id, name: user.username, color, role } }),
           ]
         : []),
     ],
@@ -121,8 +133,8 @@ export default function Editor({ notesId }) {
   }, [ydoc]); // Re-create editor when ydoc changes
 
   useEffect(() => {
-    editor?.setEditable(Boolean(ydoc && isSynced));
-  }, [editor, ydoc, isSynced]);
+    editor?.setEditable(Boolean(ydoc && isSynced && role !== 'viewer'));
+  }, [editor, ydoc, isSynced, role]);
 
   const toolbar = useEditorState({
     editor,
@@ -136,7 +148,7 @@ export default function Editor({ notesId }) {
       code: editor?.isActive('code') ?? false,
     }),
   });
-  const canEdit = Boolean(ydoc && isSynced);
+  const canEdit = Boolean(ydoc && isSynced && role !== 'viewer');
 
   if (!editor) return null;
 
@@ -231,6 +243,13 @@ export default function Editor({ notesId }) {
         }
       `}</style>
 
+      <div className="presence-bar" aria-label="Online collaborators">
+        <span>{role === 'viewer' ? 'View only' : 'Can edit'} · {people.length} online</span>
+        {people.map(person => <span key={person.id} className="presence-person" style={{ borderColor: person.color }}>
+          {person.name}{person.id === user.id ? ' (you)' : ''}
+        </span>)}
+      </div>
+      {!isConnected && <p className="note-status">Reconnecting… Editing will resume when connected.</p>}
       <div style={wrapperStyle} className="ember-editor">
 
         {/* ── Toolbar ─────────────────────────────────────────────────────── */}

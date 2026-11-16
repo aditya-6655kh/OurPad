@@ -7,9 +7,20 @@ const { getSchema } = require('@tiptap/core');
 const { StarterKit } = require('@tiptap/starter-kit');
 const { prosemirrorJSONToYDoc } = require('y-prosemirror');
 const db = require('./config/db');
+const { getAccess, events, getRevision } = require('./services/note-access');
 
 const schema = getSchema([StarterKit.configure({ undoRedo: false })]);
 const rooms = new Map();
+events.on('changed', ({ noteId, accessUserId, deleted }) => {
+  const room = rooms.get(`note-${noteId}`);
+  if (!room) return;
+  for (const conn of room.conns.keys()) {
+    if (deleted || conn.userId === accessUserId) {
+      conn.accessRevoked = true;
+      conn.close(1008, deleted ? 'Note deleted' : 'Access changed');
+    }
+  }
+});
 const roomPattern = /^note-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 function send(conn, message) {
@@ -44,7 +55,7 @@ function persist(room) {
         return; // Retain the document in memory for retry.
       }
     }
-    if (!room.conns.size && !room.dirty && rooms.get(room.name) === room) destroyRoom(room);
+    if (!room.conns.size && !room.pending && !room.dirty && rooms.get(room.name) === room) destroyRoom(room);
   });
   return room.saving;
 }
@@ -53,7 +64,7 @@ function getRoom(name, id) {
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null);
-  const room = { name, id, doc, awareness, conns: new Map(), saving: Promise.resolve(), dirty: false, revision: 0 };
+  const room = { name, id, doc, awareness, conns: new Map(), saving: Promise.resolve(), dirty: false, revision: 0, pending: 0, loaded: false };
   rooms.set(name, room);
   room.ready = (async () => {
     const result = await db.query('SELECT yjs_state, content FROM notes WHERE notes_id=$1', [id]);
@@ -79,6 +90,7 @@ function getRoom(name, id) {
       broadcast(room, encoding.toUint8Array(encoder), origin);
       scheduleSave(room);
     });
+    room.loaded = true;
     awareness.on('update', ({ added, updated, removed }, origin) => {
       const controlled = room.conns.get(origin);
       if (controlled) {
@@ -98,15 +110,29 @@ async function setupWSConnection(conn, req) {
   conn.pause();
   conn.on('error', () => conn.terminate());
   let room;
+  let pending = false;
   try {
     const name = new URL(req.url, 'http://localhost').pathname.slice(1);
     const id = roomPattern.exec(name)?.[1];
     if (!id || !req.user?.id) return conn.close(1008, 'Invalid note or user');
-    const allowed = await db.query('SELECT notes_id FROM notes WHERE notes_id=$1 AND user_id=$2', [id, req.user.id]);
-    if (!allowed.rows.length) return conn.close(1008, 'Note not found');
+    let access = await getAccess(id, req.user.id);
+    if (!access) return conn.close(1008, 'Note not found');
     if (conn.readyState !== 1) return;
     room = getRoom(name, id);
+    room.pending++;
+    pending = true;
     await room.ready;
+    // Revalidate after room loading, including changes committed while awaiting SQL.
+    let revision;
+    do {
+      revision = getRevision();
+      access = await getAccess(id, req.user.id);
+    } while (revision !== getRevision());
+    if (!access) {
+      if (!room.conns.size) await persist(room);
+      return conn.close(1008, 'Note not found');
+    }
+    conn.userId = req.user.id;
     if (conn.readyState !== 1) {
       if (!room.conns.size) await persist(room);
       return;
@@ -117,6 +143,7 @@ async function setupWSConnection(conn, req) {
       if (closed) return;
       closed = true;
       clearInterval(heartbeat);
+      clearTimeout(expiry);
       const controlled = room.conns.get(conn);
       room.conns.delete(conn);
       awarenessProtocol.removeAwarenessStates(room.awareness, [...(controlled || [])], null);
@@ -129,19 +156,61 @@ async function setupWSConnection(conn, req) {
       conn.ping();
     }, 30000);
     heartbeat.unref();
+    const expiry = req.user.exp ? setTimeout(() => {
+      conn.accessRevoked = true;
+      conn.close(4001, 'Session expired');
+    }, Math.max(0, req.user.exp * 1000 - Date.now())) : null;
+    expiry?.unref();
     conn.on('pong', () => { alive = true; });
     conn.once('close', cleanup);
     conn.on('message', message => {
+      if (conn.accessRevoked || conn.readyState !== 1) return;
       try {
         const decoder = decoding.createDecoder(new Uint8Array(message));
         const type = decoding.readVarUint(decoder);
         if (type === 0) {
+          if (access.role === 'viewer') {
+            const position = decoder.pos;
+            const syncType = decoding.readVarUint(decoder);
+            decoder.pos = position;
+            // A viewer answers server sync-step-1 as part of the normal protocol.
+            // Ignore that state entirely; it must never be applied to the room.
+            if (syncType === 1) return;
+            if (syncType !== 0) return conn.close(1008, 'View-only access');
+          }
           const encoder = encoding.createEncoder();
           encoding.writeVarUint(encoder, 0);
           sync.readSyncMessage(decoder, encoder, room.doc, conn);
           if (encoding.length(encoder) > 1) send(conn, encoding.toUint8Array(encoder));
         } else if (type === 1) {
-          awarenessProtocol.applyAwarenessUpdate(room.awareness, decoding.readVarUint8Array(decoder), conn);
+          const update = decoding.createDecoder(decoding.readVarUint8Array(decoder));
+          const count = decoding.readVarUint(update);
+          if (count > 1000) return conn.close(1008, 'Invalid presence');
+          const colors = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#e879f9'];
+          const hash = [...req.user.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+          const accepted = [];
+          for (let index = 0; index < count; index++) {
+            const clientId = decoding.readVarUint(update);
+            const clock = decoding.readVarUint(update);
+            const state = JSON.parse(decoding.readVarString(update));
+            // y-websocket echoes awareness for peers. Ignore those entries rather
+            // than treating normal protocol traffic as an identity violation.
+            if (conn.awarenessId === undefined && state !== null && !room.awareness.getStates().has(clientId)) conn.awarenessId = clientId;
+            if (clientId !== conn.awarenessId) continue;
+            room.conns.get(conn).add(clientId);
+            accepted.push({ clientId, clock, state: state === null ? null : {
+              cursor: state.cursor,
+              user: { id: req.user.id, name: access.username, color: colors[hash % colors.length], role: access.role },
+            } });
+          }
+          const safe = encoding.createEncoder();
+          encoding.writeVarUint(safe, accepted.length);
+          for (const entry of accepted) {
+            encoding.writeVarUint(safe, entry.clientId);
+            encoding.writeVarUint(safe, entry.clock);
+            encoding.writeVarString(safe, JSON.stringify(entry.state));
+          }
+          awarenessProtocol.applyAwarenessUpdate(room.awareness, encoding.toUint8Array(safe), conn);
         } else {
           conn.close(1003, 'Unsupported message');
         }
@@ -164,6 +233,10 @@ async function setupWSConnection(conn, req) {
     console.error('[yjs] Connection failed:', error.message);
     conn.close(1011, 'Unable to load note');
   } finally {
+    if (pending) {
+      room.pending--;
+      if (room.loaded && !room.pending && !room.conns.size && rooms.get(room.name) === room) persist(room);
+    }
     conn.resume();
   }
 }

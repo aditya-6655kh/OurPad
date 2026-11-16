@@ -55,4 +55,12 @@ router.post('/login', async (req, res) => {
     }
 });
 
+router.get('/me', require('../middleware/auth'), async (req, res) => {
+    try {
+        const result = await db.query('SELECT id, username FROM users WHERE id=$1', [req.user.id]);
+        if (!result.rows.length) return res.status(401).json({ message: 'Account not found' });
+        res.json(result.rows[0]);
+    } catch { res.status(500).json({ message: 'Unable to load account' }); }
+});
+
 module.exports = router;
