@@ -1,24 +1,17 @@
+import { useState } from 'react';
+import Brand from '../components/Brand';
+
 export default function Dashboard({ notes, onSelectNote, onCreateNote, onDeleteNote, handleLogOut, renameTitle, onShare, user, loading }) {
-  const sections = [
-    { title: 'My notes', items: notes.filter(note => note.role === 'owner') },
-    { title: 'Shared with me', items: notes.filter(note => note.role !== 'owner') },
-  ];
-  return <main className="notes-dashboard">
-    <header className="dashboard-heading">
-      <div><h1>OurPad<span>.</span></h1><p>{user ? `Welcome, ${user.username}` : 'Your shared writing space'}</p></div>
-      <div className="dashboard-actions"><button className="primary" onClick={onCreateNote}>+ New note</button><button onClick={handleLogOut}>Logout</button></div>
-    </header>
-    {loading ? <p role="status">Loading your notes…</p> : sections.map(section => <section key={section.title} className="notes-section">
-      <h2>{section.title} <small>{section.items.length}</small></h2>
-      {!section.items.length ? <p className="empty-notes">{section.title === 'My notes' ? 'Create a note and invite a friend to write with you.' : 'Notes your friends share with your registered email will appear here.'}</p> :
-        <div className="notes-grid">{section.items.map(note => <article className="note-card" key={note.notes_id}>
-          <button className="note-open" onClick={() => onSelectNote(note.notes_id)}><h3>{note.title}</h3><span>{note.role === 'owner' ? 'Owned by you' : `Shared by ${note.owner_name} · ${note.role === 'editor' ? 'Can edit' : 'View only'}`}</span></button>
-          {note.role === 'owner' && <div className="note-actions">
-            <button onClick={() => onShare(note)}>Share</button>
-            <button onClick={event => renameTitle(note.notes_id, event)}>Rename</button>
-            <button onClick={event => onDeleteNote(note.notes_id, event)}>Delete</button>
-          </div>}
-        </article>)}</div>}
-    </section>)}
-  </main>;
+  const [section, setSection] = useState('mine');
+  const ownNotes = notes.filter(note => note.role === 'owner');
+  const sharedNotes = notes.filter(note => note.role !== 'owner');
+  const visibleNotes = section === 'mine' ? ownNotes : sharedNotes;
+  return <div className="workspace-layout">
+    <aside className="workspace-sidebar"><Brand /><p className="eyebrow sidebar-label">Your workspace</p><nav aria-label="Notes navigation"><button className={section === 'mine' ? 'sidebar-link selected' : 'sidebar-link'} aria-current={section === 'mine' ? 'page' : undefined} onClick={() => setSection('mine')}><span>My notes</span><span className="note-count">{ownNotes.length}</span></button><button className={section === 'shared' ? 'sidebar-link selected' : 'sidebar-link'} aria-current={section === 'shared' ? 'page' : undefined} onClick={() => setSection('shared')}><span>Shared with me</span><span className="note-count">{sharedNotes.length}</span></button></nav><button className="primary sidebar-create" onClick={onCreateNote}>+ New note</button><div className="sidebar-bottom"><p>A little room<br /><em>for your ideas.</em></p><div className="account-summary"><span className="account-avatar" aria-hidden="true">{user?.username?.slice(0, 1).toUpperCase() || 'O'}</span><span>{user?.username || 'Your account'}</span></div><button className="quiet-button" onClick={handleLogOut}>Log out <span aria-hidden="true">↗</span></button></div></aside>
+    <main className="notes-dashboard"><header className="dashboard-heading"><div><p className="eyebrow">{user ? `A little space for ${user.username}` : 'Your shared writing space'}</p><h1>{section === 'mine' ? 'My notes' : 'Shared with me'}<span>.</span></h1><p>{section === 'mine' ? 'A thought, a plan, a beginning. Make it a page.' : 'Good things happen when we put our heads together.'}</p></div><button className="primary" onClick={onCreateNote}>+ New note</button></header>
+      <section className="notes-section" aria-label={section === 'mine' ? 'My notes' : 'Shared with me'}><div className="section-heading"><span className="eyebrow">{section === 'mine' ? 'Your collection' : 'A shared collection'}</span><span>{visibleNotes.length} {visibleNotes.length === 1 ? 'page' : 'pages'}</span></div>
+        {loading ? <p role="status" className="empty-notes">Gathering your notes…</p> : !visibleNotes.length ? <div className="empty-notes"><span className="empty-note-mark" aria-hidden="true">↗</span><h2>{section === 'mine' ? 'Every idea starts somewhere.' : 'A space to write together.'}</h2><p>{section === 'mine' ? 'Give your first thought a home. Your next page is waiting.' : 'Notes your friends share with your registered email will appear here.'}</p>{section === 'mine' && <button className="primary" onClick={onCreateNote}>Create your first note</button>}</div> : <div className="notes-grid">{visibleNotes.map((note, index) => <article className="note-card" key={note.notes_id}><button className="note-open" onClick={() => onSelectNote(note.notes_id)}><span className="note-card-top"><span className="eyebrow">{note.role === 'owner' ? 'Your page' : 'Shared page'}</span><span className="note-number">{String(index + 1).padStart(2, '0')}</span></span><h2>{note.title || 'Untitled note'}</h2><span className="note-meta">{note.role === 'owner' ? 'Owned by you' : `Shared by ${note.owner_name} · ${note.role === 'editor' ? 'Can edit' : 'View only'}`}</span><span className="note-open-hint">Open page <span aria-hidden="true">↗</span></span></button>{note.role === 'owner' && <div className="note-actions"><button onClick={() => onShare(note)}>Share</button><button onClick={event => renameTitle(note.notes_id, event)}>Rename</button><button className="danger-button" onClick={event => onDeleteNote(note.notes_id, event)}>Delete</button></div>}</article>)}</div>}
+      </section><p className="workspace-footnote">Room for the rough draft. Room for the next idea.</p>
+    </main>
+  </div>;
 }

@@ -1,91 +1,19 @@
-import React from "react";
+import Brand from '../components/Brand';
 
-const Landing = ({ onGetStarted }) => {
-  return (
-    <div className="min-h-screen bg-gray-50 font-sans text-gray-800">
-      {/* Navigation Bar */}
-      <nav className="flex justify-between items-center p-6 max-w-6xl mx-auto">
-        <div className="text-2xl font-extrabold tracking-tighter text-blue-600">
-          OurPad.
-        </div>
-        <button
-          onClick={onGetStarted}
-          className="text-sm font-semibold text-gray-600 hover:text-blue-600 transition-colors"
-        >
-          Login / Sign Up
-        </button>
-      </nav>
-
-      {/* Hero Section */}
-      <main className="flex flex-col items-center justify-center text-center px-4 pt-20 pb-32 max-w-4xl mx-auto">
-        <div className="inline-block mb-4 px-3 py-1 rounded-full bg-blue-100 text-blue-700 text-sm font-semibold tracking-wide">
-          v1.0 is now live 🚀
-        </div>
-        <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-8">
-          Write together, <br />
-          <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600">
-            in real-time.
-          </span>
-        </h1>
-        <p className="text-xl text-gray-500 mb-10 max-w-2xl leading-relaxed">
-          The fast, secure, and beautiful way to capture your thoughts.
-          Collaborate instantly with your team using our live WebSockets engine.
-        </p>
-        <button
-          onClick={onGetStarted}
-          className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-10 rounded-full text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1"
-        >
-          Start Writing for Free
-        </button>
-      </main>
-
-      {/* Features Grid */}
-      <section className="bg-white py-20 border-t border-gray-200">
-        <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-12">
-          {/* Feature 1 */}
-          <div className="text-center md:text-left">
-            <div className="bg-blue-100 w-12 h-12 rounded-lg flex items-center justify-center text-blue-600 text-2xl mb-4 mx-auto md:mx-0">
-              ⚡
-            </div>
-            <h3 className="text-xl font-bold mb-2">Instant Sync</h3>
-            <p className="text-gray-500 leading-relaxed">
-              Never refresh again. Powered by Socket.io, every keystroke syncs
-              across all your devices the millisecond it happens.
-            </p>
-          </div>
-
-          {/* Feature 2 */}
-          <div className="text-center md:text-left">
-            <div className="bg-purple-100 w-12 h-12 rounded-lg flex items-center justify-center text-purple-600 text-2xl mb-4 mx-auto md:mx-0">
-              🔒
-            </div>
-            <h3 className="text-xl font-bold mb-2">Secure by Default</h3>
-            <p className="text-gray-500 leading-relaxed">
-              Your data is yours. Enterprise-grade JWT authentication and bcrypt
-              password hashing keep your workspace completely private.
-            </p>
-          </div>
-
-          {/* Feature 3 */}
-          <div className="text-center md:text-left">
-            <div className="bg-green-100 w-12 h-12 rounded-lg flex items-center justify-center text-green-600 text-2xl mb-4 mx-auto md:mx-0">
-              ✍️
-            </div>
-            <h3 className="text-xl font-bold mb-2">Rich Markdown</h3>
-            <p className="text-gray-500 leading-relaxed">
-              Focus on your ideas, not the formatting. A clean, block-based rich
-              text editor built on top of TipTap.
-            </p>
-          </div>
+export default function Landing({ onGetStarted }) {
+  return <div className="landing-page">
+    <header className="site-header"><Brand /><div className="header-actions"><a href="#a-shared-space">A shared space</a><button onClick={onGetStarted}>Log in <span aria-hidden="true">↗</span></button></div></header>
+    <main>
+      <section className="landing-hero">
+        <div className="hero-copy"><p className="eyebrow"><span className="small-dot" /> A little room for your ideas</p><h1>Good ideas deserve<br />a <em>shared page.</em></h1><p className="hero-description">A quiet place to collect your thoughts, find the right words, and make something together.</p><button className="primary hero-cta" onClick={onGetStarted}>Start writing <span aria-hidden="true">↗</span></button><p className="hero-footnote">Your own space. A little better together.</p></div>
+        <div className="hero-preview" aria-label="Example of a shared OurPad note">
+          <div className="preview-caption"><span className="eyebrow">A page of possibilities</span><span className="preview-page-number">01 /</span></div>
+          <article className="preview-paper"><div className="preview-paper-top"><span className="eyebrow">Our next little adventure</span><span className="small-dot" /></div><h2>Somewhere new.<br />Something together.</h2><p>Let’s leave a little room for the unplanned.</p><ul><li>A slow morning, coffee in hand</li><li>That bookshop around the corner</li><li>A good idea we haven’t had yet</li></ul><div className="preview-note">The best part? We’re writing it together.</div><div className="preview-collaborators"><span className="preview-avatar">J</span><span className="preview-avatar alternate">M</span><span>Two minds, one page.</span></div></article>
+          <p className="preview-bottom">From the first thought to the next chapter.</p>
         </div>
       </section>
-
-      {/* Footer */}
-      <footer className="text-center py-8 text-gray-400 text-sm">
-        <p>© {new Date().getFullYear()} OurPad. Built from scratch.</p>
-      </footer>
-    </div>
-  );
-};
-
-export default Landing;
+      <section className="landing-features" id="a-shared-space" aria-labelledby="features-title"><div className="features-heading"><p className="eyebrow">Less noise. More room.</p><h2 id="features-title">For the things<br />worth putting into words.</h2></div><div className="feature-list"><article><span className="feature-number">01</span><div><h3>Find your flow.</h3><p>A simple writing space with just the formatting you need. Start with a sentence and see where it takes you.</p></div></article><article><span className="feature-number">02</span><div><h3>Bring someone along.</h3><p>Share a note with a friend. Write on the same page and see each other’s ideas as they happen.</p></div></article><article><span className="feature-number">03</span><div><h3>Choose your circle.</h3><p>Keep a note to yourself, or give someone permission to read or edit. You decide who comes in.</p></div></article></div></section>
+    </main>
+    <footer className="site-footer"><Brand /><p>A place to think, together.</p><span>© {new Date().getFullYear()} OurPad</span></footer>
+  </div>;
+}

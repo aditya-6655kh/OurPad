@@ -1,74 +1,52 @@
 @import 'tailwindcss';
-body, #root {
-  background: #0f0f0f !important;
-  margin: 0;
-  padding: 0;
-}
-/* :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
+:root {
+  color-scheme: light;
+  --paper-bg: #f7f6f0;
+  --paper-surface: #fffef9;
+  --paper-sidebar: #efefe6;
+  --paper-ink: #29382d;
+  --paper-muted: #687065;
+  --paper-border: #dcded2;
+  --paper-green: #365440;
+  --paper-green-hover: #294432;
+  --paper-tint: #e6ebdf;
+  --paper-error: #943f35;
+  --paper-error-bg: #fbede7;
+  --paper-shadow: 0 8px 32px #34412a08;
+  --font-body: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  font-family: var(--font-body);
+  color: var(--paper-ink);
+  background: var(--paper-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
-} */
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+body, #root { min-height: 100vh; background: var(--paper-bg); }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+:focus-visible { outline: 2px solid var(--paper-green); outline-offset: 4px; }
+::selection { background: #d9e4cc; color: var(--paper-ink); }
+button { border: 1px solid var(--paper-border); background: var(--paper-surface); color: var(--paper-ink); padding: 10px 16px; border-radius: 7px; font-size: 14px; font-weight: 500; line-height: 1.4; transition: background .15s, border-color .15s, box-shadow .15s; }
+button:hover:not(:disabled) { background: var(--paper-tint); border-color: #a5b29a; }
+button.primary { background: var(--paper-green); border-color: var(--paper-green); color: #fffef9; }
+button.primary:hover:not(:disabled) { background: var(--paper-green-hover); border-color: var(--paper-green-hover); }
+button.quiet-button, button.text-button { background: transparent; border-color: transparent; }
+button.text-button { color: var(--paper-green); padding: 0; text-decoration: underline; text-underline-offset: 4px; }
+input, select, textarea { background: var(--paper-surface); color: var(--paper-ink); border: 1px solid var(--paper-border); border-radius: 7px; padding: 11px 13px; max-width: 100%; }
+input::placeholder { color: var(--paper-muted); }
+label { display: block; font-size: 13px; font-weight: 500; }
+a { color: inherit; text-underline-offset: 4px; }
+.brand { display: inline-flex; align-items: center; flex-shrink: 0; font-family: var(--font-heading); font-size: 27px; font-weight: 600; letter-spacing: -1.2px; line-height: 1; }
+.brand-dot { color: var(--paper-green); }
+.brand-mark { width: 32px; height: 35px; margin-right: 8px; display: grid; place-items: center; background: var(--paper-green); border-radius: 8px 8px 3px 8px; color: #fffef9; }
+.brand-mark svg { width: 25px; height: 25px; }
+.eyebrow { font-size: 10px; font-weight: 600; line-height: 1.6; letter-spacing: 1.7px; text-transform: uppercase; color: var(--paper-muted); }
+.small-dot { display: inline-block; flex-shrink: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--paper-green); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+@media (pointer: coarse) { button, input, select { min-height: 44px; } }

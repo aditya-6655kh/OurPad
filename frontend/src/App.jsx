@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import './App.css';
 import './sharing.css';
@@ -9,6 +9,7 @@ import { SERVER_URL } from './api/config';
 import Auth from './components/Auth';
 import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard_changed';
+import Brand from './components/Brand';
 
 export default function App() {
   const [token, setToken] = useState(localStorage.getItem('token'));
@@ -19,19 +20,55 @@ export default function App() {
   const [sharing, setSharing] = useState(null);
   const [notice, setNotice] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
+  const [permissionNotice, setPermissionNotice] = useState(null);
+  const currentNote = notes.find(note => note.notes_id === currentNoteId);
+  const openNote = useRef(null);
+
+  useEffect(() => { openNote.current = currentNote; }, [currentNote]);
+  useEffect(() => {
+    if (!permissionNotice) return;
+    const timer = setTimeout(() => setPermissionNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [permissionNotice]);
 
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
     let request = 0;
+    let retryTimer;
+    const pendingAccessChanges = new Set();
     const refresh = () => {
+      clearTimeout(retryTimer);
       const current = ++request;
       api.get('/notes', { signal: controller.signal }).then(result => {
-        if (current === request) { setNotes(result.data); setLoaded(true); }
+        if (controller.signal.aborted || current !== request) return;
+        const previous = openNote.current;
+        const updated = result.data.find(note => note.notes_id === previous?.notes_id);
+        if (updated && (updated.role !== previous.role || pendingAccessChanges.has(updated.notes_id))) {
+          // Recreate the provider even if a sidebar refresh already updated the role.
+          setEditorVersion(version => version + 1);
+          setPermissionNotice({ message: updated.role === 'viewer' ? 'Permission updated. You can now view this note.' : 'Permission updated. You can now edit this note.' });
+        } else if (previous && !updated) {
+          setPermissionNotice(null);
+        }
+        pendingAccessChanges.clear();
+        setNotes(result.data); setLoaded(true);
       }).catch(error => {
-        if (!controller.signal.aborted) { setNotice(error.response?.data?.error || 'Unable to load notes. Check your connection.'); setLoaded(true); }
+        if (controller.signal.aborted || current !== request) return;
+        if (pendingAccessChanges.size) {
+          // Keep editing paused and retry without requiring dashboard navigation.
+          retryTimer = setTimeout(refresh, 2000);
+        } else {
+          setNotice(error.response?.data?.error || 'Unable to load notes. Check your connection.'); setLoaded(true);
+        }
       });
     };
+    const refreshAccess = event => {
+      pendingAccessChanges.add(event.detail.notesId);
+      refresh();
+    };
+    window.addEventListener('note-access-changed', refreshAccess);
     refresh();
     api.get('/me', { signal: controller.signal }).then(result => setUser(result.data)).catch(error => {
       if (!controller.signal.aborted) setNotice(error.response?.data?.message || 'Unable to load your account. Please sign in again.');
@@ -39,12 +76,16 @@ export default function App() {
     const socket = io(SERVER_URL, { auth: { token } });
     socket.on('refresh-sidebar', refresh);
     socket.on('connect', refresh); // Recover changes missed while disconnected.
-    return () => { controller.abort(); socket.disconnect(); };
+    return () => {
+      controller.abort(); socket.disconnect(); clearTimeout(retryTimer);
+      window.removeEventListener('note-access-changed', refreshAccess);
+    };
   }, [token]);
 
   const reset = () => {
     localStorage.removeItem('token');
     setToken(null); setUser(null); setNotes([]); setCurrentNoteId(null); setSharing(null); setNotice(''); setLoaded(false);
+    setPermissionNotice(null);
   };
   useEffect(() => {
     const expire = () => { reset(); setShowAuth(true); };
@@ -77,19 +118,17 @@ export default function App() {
       setNotes(prev => prev.map(note => note.notes_id === id ? { ...note, title: data.title } : note));
     } catch (error) { setNotice(error.response?.data?.error || 'Unable to rename note'); }
   };
-  if (!token) return showAuth ? <div className="relative">
-    <button className="absolute top-4 right-4" onClick={() => setShowAuth(false)}>Back to home</button><Auth setToken={setToken} />
-  </div> : <Landing onGetStarted={() => setShowAuth(true)} />;
+  if (!token) return showAuth ? <Auth setToken={setToken} onBack={() => setShowAuth(false)} /> : <Landing onGetStarted={() => setShowAuth(true)} />;
 
-  const currentNote = notes.find(note => note.notes_id === currentNoteId);
   const shareNote = notes.find(note => note.notes_id === sharing && note.role === 'owner');
-  return <div className="ourpad-app">
+  return <div className={`ourpad-app${currentNote ? ' editor-page' : ''}`}>
+    {permissionNotice && <div className="permission-toast" role="status">{permissionNotice.message}<button onClick={() => setPermissionNotice(null)} aria-label="Dismiss permission notification">✕</button></div>}
     {notice && <div className="app-notice" role="alert">{notice}<button onClick={() => setNotice('')} aria-label="Dismiss message">✕</button></div>}
     {currentNote ? <>
-      <nav className="editor-nav"><button onClick={() => setCurrentNoteId(null)}>← Back to dashboard</button><strong>{currentNote.title}</strong>
-        <div>{currentNote.role === 'owner' && <button className="primary" onClick={() => setSharing(currentNote.notes_id)}>Share</button>}<button onClick={() => { reset(); setShowAuth(false); }}>Logout</button></div>
+      <nav className="editor-nav" aria-label="Editor navigation"><div className="editor-identity"><Brand /><div className="document-heading"><h1>{currentNote.title}</h1><button className="quiet-button" onClick={() => setCurrentNoteId(null)}>← All notes</button></div></div>
+        <div>{currentNote.role === 'owner' && <button className="primary" onClick={() => setSharing(currentNote.notes_id)}>Share page ↗</button>}<button onClick={() => { reset(); setShowAuth(false); }}>Log out</button></div>
       </nav>
-      <main className="editor-main"><Editor key={`${currentNote.notes_id}:${currentNote.role}`} notesId={currentNote.notes_id} role={currentNote.role} user={user} /></main>
+      <main className="editor-main"><Editor key={`${currentNote.notes_id}:${currentNote.role}:${editorVersion}`} notesId={currentNote.notes_id} role={currentNote.role} user={user} /></main>
     </> : <>
       {currentNoteId && loaded && <p role="status" className="app-notice">This note was deleted or your access was removed.<button onClick={() => setCurrentNoteId(null)}>Dismiss</button></p>}
       <Dashboard notes={notes} user={user} loading={!loaded} onSelectNote={setCurrentNoteId} onCreateNote={createNote} onDeleteNote={deleteNote} renameTitle={renameTitle} onShare={note => setSharing(note.notes_id)} handleLogOut={() => { reset(); setShowAuth(false); }} />

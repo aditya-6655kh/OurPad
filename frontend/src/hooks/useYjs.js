@@ -26,12 +26,17 @@ export default function useYjs(notesId) {
       publish();
     });
     provider.on('connection-close', event => {
+      if (!active) return;
       if (event && [1008, 4001].includes(event.code)) {
-        state.error = event.code === 4001 ? 'Your session expired. Please sign in again.' : 'Access to this note changed. Return to the dashboard to reopen it.';
+        const accessChanged = event.code === 1008 && ['Access changed', 'Note deleted', 'Note not found'].includes(event.reason);
+        state.error = accessChanged ? '' : event.code === 4001 ? 'Your session expired. Please sign in again.' : 'Unable to connect to this note.';
         provider.shouldConnect = false;
         state.isConnected = false;
         state.isSynced = false;
         publish();
+        if (accessChanged) {
+          window.dispatchEvent(new CustomEvent('note-access-changed', { detail: { notesId } }));
+        }
         if (event.code === 4001) {
           localStorage.removeItem('token');
           window.dispatchEvent(new Event('auth-expired'));
