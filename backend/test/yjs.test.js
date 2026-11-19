@@ -14,7 +14,8 @@ let loads = 0;
 let failLoad = false;
 let failSave = false;
 require.cache[require.resolve('../config/db')] = { exports: { query: async (sql, values) => {
-  const id = sql.startsWith('UPDATE') ? values[1] : values[0];
+  // PostgreSQL UUID comparisons are case insensitive.
+  const id = (sql.startsWith('UPDATE') ? values[1] : values[0]).toLowerCase();
   const note = notes.get(id);
   if (sql.includes('CASE WHEN n.user_id=$2')) {
     const role = values[1] === 'owner' ? 'owner' : memberships.get(`${id}:${values[1]}`);
@@ -97,6 +98,30 @@ class Client extends EventEmitter {
   }
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+
+test('UUID casing shares one room, preserves both edits and cannot bypass revocation', async t => {
+  const id = 'abcdefab-1234-4000-8000-abcdefabcdef';
+  const friendId = 'abcdefab-1234-4000-8000-000000000001';
+  notes.set(id, { content: {}, yjs_state: null });
+  memberships.set(`${id}:${friendId}`, 'editor');
+  const before = loads;
+  const [owner, friend] = await Promise.all([
+    new Client().connect(id), new Client().connect(id.toUpperCase(), friendId),
+  ]);
+  t.after(async () => { owner.close(); friend.close(); await settle(); });
+  assert.equal(loads - before, 1, 'one database UUID must have exactly one live document');
+  owner.doc.getText('test').insert(0, 'Owner');
+  friend.doc.getText('test').insert(5, ' + friend');
+  assert.equal(owner.doc.getText('test').toString(), 'Owner + friend');
+  assert.equal(friend.doc.getText('test').toString(), 'Owner + friend');
+  memberships.delete(`${id}:${friendId}`);
+  require('../services/note-access').events.emit('changed', { noteId: id.toUpperCase(), accessUserId: friendId.toUpperCase() });
+  assert.equal(friend.closeCode, 1008);
+  owner.close(); await settle();
+  const reopened = await new Client().connect(id);
+  t.after(() => reopened.close());
+  assert.equal(reopened.doc.getText('test').toString(), 'Owner + friend');
+});
 
 test('two clients receive edits in both directions and reload saved content', async () => {
   const id = note();

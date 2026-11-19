@@ -47,11 +47,12 @@ The backend defaults to port 5000 and Vite to 5173. Set `VITE_SERVER_URL` in `fr
 
 ```sh
 npm test --prefix backend
+node frontend/test/editor-tools.test.js
 npm run lint --prefix frontend
 npm run build --prefix frontend
 ```
 
-The 18 backend regression cases use isolated fixtures and cover authentication, owner-only APIs, shared editor access, viewer write rejection, membership events, active revocation, downgrade, deletion, legacy initialization, persistence, awareness and failures. They do not alter your database.
+The 19 backend regression cases use isolated fixtures and cover authentication, owner-only APIs, shared editor access, viewer write rejection, membership events, active revocation, downgrade, deletion, legacy initialization, persistence, awareness, UUID casing and failures. They do not alter your database. Eight isolated editor cases cover formatting, links, text sizes, document structures, lifecycle guards and Yjs serialization.
 
 A Chromium integration check was also completed with three separate accounts against an isolated schema in local PostgreSQL. It verified sharing through the UI, dashboard refresh, concurrent editing, presence/cursors, viewer restrictions, API authorization, reconnect, saved reloads, role changes, revocation and deletion. The temporary schema was removed afterward.
 

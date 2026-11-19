@@ -12,10 +12,10 @@ const { getAccess, events, getRevision } = require('./services/note-access');
 const schema = getSchema([StarterKit.configure({ undoRedo: false })]);
 const rooms = new Map();
 events.on('changed', ({ noteId, accessUserId, deleted }) => {
-  const room = rooms.get(`note-${noteId}`);
+  const room = rooms.get(`note-${noteId.toLowerCase()}`);
   if (!room) return;
   for (const conn of room.conns.keys()) {
-    if (deleted || conn.userId === accessUserId) {
+    if (deleted || conn.userId.toLowerCase() === accessUserId?.toLowerCase()) {
       conn.accessRevoked = true;
       conn.close(1008, deleted ? 'Note deleted' : 'Access changed');
     }
@@ -112,9 +112,11 @@ async function setupWSConnection(conn, req) {
   let room;
   let pending = false;
   try {
-    const name = new URL(req.url, 'http://localhost').pathname.slice(1);
-    const id = roomPattern.exec(name)?.[1];
+    const path = new URL(req.url, 'http://localhost').pathname.slice(1);
+    const id = roomPattern.exec(path)?.[1].toLowerCase();
     if (!id || !req.user?.id) return conn.close(1008, 'Invalid note or user');
+    // PostgreSQL UUIDs ignore casing; all spellings must share one live room.
+    const name = `note-${id}`;
     let access = await getAccess(id, req.user.id);
     if (!access) return conn.close(1008, 'Note not found');
     if (conn.readyState !== 1) return;
