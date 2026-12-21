@@ -30,6 +30,7 @@ router.post('/', async (req, res, next) => {
 router.get('/', async (req, res, next) => {
   try {
     const result = await db.query(`SELECT n.notes_id, n.user_id, n.title, n.created_at, n.updated_at,
+      to_char(n.updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS metadata_version,
       u.username AS owner_name, CASE WHEN n.user_id=$1 THEN 'owner' ELSE m.role END AS role
       FROM notes n JOIN users u ON u.id=n.user_id
       LEFT JOIN note_members m ON m.note_id=n.notes_id AND m.user_id=$1
@@ -46,18 +47,30 @@ router.get('/:id', async (req, res, next) => {
     res.json({ ...result.rows[0], role: access.role });
   } catch (error) { next(error); }
 });
-router.put('/:id', owner, async (req, res, next) => {
+router.put('/:id', async (req, res, next) => {
   try {
     const { title, content } = req.body || {};
     if (content !== undefined) return res.status(400).json({ error: 'Edit note content through the collaborative editor' });
     if (typeof title !== 'string' || !title.trim() || title.trim().length > 255) {
       return res.status(400).json({ error: 'Title must contain 1–255 characters' });
     }
-    const result = await db.query(`UPDATE notes SET title=$1, updated_at=current_timestamp
-      WHERE notes_id=$2 AND user_id=$3 RETURNING notes_id, title`, [title.trim(), req.params.id, req.user.id]);
-    if (!result.rows.length) return res.status(404).json({ error: 'Note not found' });
-    await changed(req.params.id);
-    res.json(result.rows[0]);
+    // Ownership is enforced by the write itself. Return recipients in the same
+    // round trip so a committed rename never depends on a later audience query.
+    const result = await db.query(`WITH renamed AS (
+      UPDATE notes SET title=$1,
+        updated_at=GREATEST(clock_timestamp()::timestamp, updated_at + interval '1 microsecond')
+      WHERE notes_id=$2 AND user_id=$3 RETURNING notes_id, user_id, title, updated_at
+    ) SELECT notes_id, title, updated_at,
+      to_char(updated_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS metadata_version,
+      ARRAY[user_id] || ARRAY(SELECT m.user_id FROM note_members m WHERE m.note_id=renamed.notes_id) AS user_ids
+      FROM renamed`, [title.trim(), req.params.id, req.user.id]);
+    if (!result.rows.length) {
+      const access = await getAccess(req.params.id, req.user.id);
+      return res.status(access ? 403 : 404).json({ error: access ? 'Only the owner can manage this note' : 'Note not found' });
+    }
+    const { user_ids: userIds, ...note } = result.rows[0];
+    events.emit('changed', { noteId: note.notes_id, userIds, note });
+    res.json(note);
   } catch (error) { next(error); }
 });
 router.delete('/:id', owner, async (req, res, next) => {

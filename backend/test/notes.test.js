@@ -5,9 +5,19 @@ const ownerId = '00000000-0000-4000-8000-000000000002';
 const friendId = '00000000-0000-4000-8000-000000000003';
 const roles = new Map([[ownerId, 'owner']]);
 let mutations = 0;
+let queries = 0;
+let failRename = false;
+let exists = true;
 const friend = { id: friendId, username: 'Friend', email: 'friend@example.com' };
 require.cache[require.resolve('../config/db')] = { exports: { query: async (sql, args) => {
-  if (sql.includes('CASE WHEN n.user_id=$2')) return { rows: roles.has(args[1]) ? [{ role: roles.get(args[1]), owner_id: ownerId }] : [] };
+  queries++;
+  if (sql.startsWith('WITH renamed AS')) {
+    if (failRename) throw new Error('Simulated rename failure');
+    if (!exists || args[2] !== ownerId) return { rows: [] };
+    mutations++;
+    return { rows: [{ notes_id: noteId, title: args[0], updated_at: '2026-11-21T00:00:00.000Z', metadata_version: '2026-11-21T00:00:00.000001', user_ids: [...roles.keys()] }] };
+  }
+  if (sql.includes('CASE WHEN n.user_id=$2')) return { rows: exists && roles.has(args[1]) ? [{ role: roles.get(args[1]), owner_id: ownerId }] : [] };
   if (sql.includes('FROM users WHERE lower(email)')) return { rows: args[0].toLowerCase() === friend.email ? [friend] : [] };
   if (sql.startsWith('INSERT INTO note_members')) { mutations++; roles.set(args[1], args[2]); return { rows: [] }; }
   if (sql.startsWith('DELETE FROM note_members')) { mutations++; roles.delete(args[1]); return { rows: [] }; }
@@ -66,4 +76,51 @@ test('owner membership updates emit access invalidation and removal excludes rec
 });
 test('REST content replacement cannot bypass collaborative editing', async () => {
   assert.equal((await request('put', '/:id', ownerId, { title: 'Title', content: {} })).statusCode, 400);
+});
+
+test('owner rename uses one query and emits canonical metadata only to its audience', async t => {
+  roles.set(friendId, 'viewer');
+  t.after(() => roles.delete(friendId));
+  const changes = [];
+  const listener = event => changes.push(event);
+  events.on('changed', listener);
+  t.after(() => events.off('changed', listener));
+  const before = queries;
+  const result = await request('put', '/:id', ownerId, { title: '  New title  ' });
+  assert.equal(queries - before, 1);
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.title, 'New title');
+  assert.equal(result.body.user_ids, undefined, 'recipient IDs are not exposed in the response');
+  assert.deepEqual(changes, [{ noteId, userIds: [ownerId, friendId], note: result.body }]);
+});
+
+test('rename validation and denied ownership cannot mutate or broadcast', async t => {
+  const changes = [];
+  const listener = event => changes.push(event);
+  events.on('changed', listener);
+  t.after(() => { events.off('changed', listener); exists = true; roles.delete(friendId); });
+  const before = mutations;
+  for (const title of ['', '   ', 'a'.repeat(256), 12]) {
+    assert.equal((await request('put', '/:id', ownerId, { title })).statusCode, 400);
+  }
+  roles.delete(friendId);
+  assert.equal((await request('put', '/:id', friendId, { title: 'denied' })).statusCode, 404);
+  for (const role of ['editor', 'viewer']) {
+    roles.set(friendId, role);
+    assert.equal((await request('put', '/:id', friendId, { title: 'denied' })).statusCode, 403);
+  }
+  exists = false;
+  assert.equal((await request('put', '/:id', ownerId, { title: 'missing' })).statusCode, 404);
+  assert.equal(mutations, before);
+  assert.deepEqual(changes, []);
+});
+
+test('database rename failure propagates without broadcasting success', async t => {
+  const changes = [];
+  const listener = event => changes.push(event);
+  events.on('changed', listener);
+  failRename = true;
+  t.after(() => { failRename = false; events.off('changed', listener); });
+  await assert.rejects(request('put', '/:id', ownerId, { title: 'fails' }), /Simulated rename failure/);
+  assert.deepEqual(changes, []);
 });

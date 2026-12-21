@@ -36,10 +36,14 @@ The backend defaults to port 5000 and Vite to 5173. Set `VITE_SERVER_URL` in `fr
 
 - `notes.user_id` identifies the owner. `note_members` stores editor/viewer grants to other users.
 - REST and WebSocket connections enforce access on the server. Viewers can synchronize and publish presence but cannot apply document updates, including updates disguised as initial sync state.
+- Renames show the new title immediately with a Saving indicator. Failed requests restore the latest confirmed title and show an error. The owner-only save returns metadata and notification recipients in one database round trip; connected dashboards apply title patches without refetching their notes lists. Metadata versions preserve newer titles when responses/events arrive out of order.
 - Sharing changes invalidate active connections and recheck access on reconnect. The server also rechecks permission after asynchronous room loading. Socket.IO refreshes affected users' dashboards after note or membership changes.
 - `notes.yjs_state` is the source of truth for editor content. Legacy `content` JSON is imported once when a note first opens with Yjs. REST updates rename notes; content changes go through the collaborative editor.
 - Yjs merges simultaneous edits without one full-document save replacing another. Concurrent changes to the same passage can still require human cleanup.
 - Saves are debounced by two seconds, serialized, and flushed when the last client disconnects. Failed saves are retried while the process remains running. The “synced” badge indicates WebSocket synchronization, not confirmation of a database commit.
+- After saving, closed documents stay in server memory for up to 60 seconds, with at most 20 clean idle rooms retained. Reopening reuses content but still checks current access. Deleted notes are purged, and the oldest idle room is evicted when capacity is reached. Active rooms and unsaved edits awaiting retry are excluded from this limit; the limit counts documents, not bytes.
+- Optional backend settings `YJS_IDLE_ROOM_TTL_MS` and `YJS_MAX_IDLE_ROOMS` adjust retention; setting either to `0` disables it. Defaults work without configuration changes or a migration. Restart the backend after changing them. This cache is lost on process restart and does not eliminate hosting/database cold starts.
+- The dashboard fetches its initial notes list after Socket.IO connects, then refreshes on change events and reconnects. If connection fails or takes over 1.5 seconds, HTTP loads the list independently; a later connection revalidates changes potentially missed during the gap.
 - Editing pauses while disconnected. The provider reconnects and receives missed updates.
 - Run one backend instance: active rooms and permission-change notifications are in memory. Multiple replicas require shared coordination.
 
@@ -47,12 +51,12 @@ The backend defaults to port 5000 and Vite to 5173. Set `VITE_SERVER_URL` in `fr
 
 ```sh
 npm test --prefix backend
-node frontend/test/editor-tools.test.js
+npm test --prefix frontend
 npm run lint --prefix frontend
 npm run build --prefix frontend
 ```
 
-The 19 backend regression cases use isolated fixtures and cover authentication, owner-only APIs, shared editor access, viewer write rejection, membership events, active revocation, downgrade, deletion, legacy initialization, persistence, awareness, UUID casing and failures. They do not alter your database. Eight isolated editor cases cover formatting, links, text sizes, document structures, lifecycle guards and Yjs serialization.
+The 26 backend regression cases use isolated fixtures and cover authentication, owner-only APIs, shared editor access, viewer write rejection, membership events, active revocation, downgrade, deletion, legacy initialization, persistence, awareness, UUID casing, idle-room reuse/expiry/capacity, pending admission, one-query renames, rename authorization/notifications and failures. They do not alter your database. Eight isolated editor cases cover formatting, links, text sizes, document structures, lifecycle guards and Yjs serialization. Five refresh checks cover startup request counts, reconnects/events, HTTP fallback, direct title patches and cleanup. Seven note-state checks cover optimistic updates/rollback, stale responses, permissions, deletion/logout and updates arriving before the initial snapshot.
 
 A Chromium integration check was also completed with three separate accounts against an isolated schema in local PostgreSQL. It verified sharing through the UI, dashboard refresh, concurrent editing, presence/cursors, viewer restrictions, API authorization, reconnect, saved reloads, role changes, revocation and deletion. The temporary schema was removed afterward.
 

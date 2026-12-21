@@ -47,8 +47,8 @@ io.on("connection", (socket) => {
 
 });
 
-noteEvents.on('changed', ({ noteId, userIds = [] }) => {
-  for (const id of new Set(userIds)) io.to(`user:${id}`).emit('refresh-sidebar', { noteId });
+noteEvents.on('changed', ({ noteId, userIds = [], note }) => {
+  for (const id of new Set(userIds)) io.to(`user:${id}`).emit('refresh-sidebar', { noteId, ...(note ? { note } : {}) });
 });
 
 // ── WebSocket upgrade for Yjs (y-websocket protocol) ─────────────────────────

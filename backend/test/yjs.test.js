@@ -13,11 +13,15 @@ const memberships = new Map();
 let loads = 0;
 let failLoad = false;
 let failSave = false;
+let accessQueries = 0;
+let beforeAccess;
 require.cache[require.resolve('../config/db')] = { exports: { query: async (sql, values) => {
   // PostgreSQL UUID comparisons are case insensitive.
   const id = (sql.startsWith('UPDATE') ? values[1] : values[0]).toLowerCase();
   const note = notes.get(id);
   if (sql.includes('CASE WHEN n.user_id=$2')) {
+    accessQueries++;
+    if (beforeAccess) await beforeAccess(id, values[1]);
     const role = values[1] === 'owner' ? 'owner' : memberships.get(`${id}:${values[1]}`);
     return { rows: note && role ? [{ notes_id: id, owner_id: 'owner', username: values[1], role }] : [] };
   }
@@ -31,6 +35,9 @@ require.cache[require.resolve('../config/db')] = { exports: { query: async (sql,
   if (note) note.yjs_state = Buffer.from(values[0]);
   return { rows: [] };
 } } };
+// Short bounded cache settings keep real protocol expiry checks fast.
+process.env.YJS_IDLE_ROOM_TTL_MS = '1000';
+process.env.YJS_MAX_IDLE_ROOMS = '2';
 const { setupWSConnection } = require('../yjs-server');
 let nextId = 0;
 function note(content) {
@@ -133,9 +140,111 @@ test('two clients receive edits in both directions and reload saved content', as
   assert.equal(a.doc.getText('test').toString(), 'hello world');
   a.close(); b.close();
   await settle();
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  const before = loads;
   const c = await new Client().connect(id);
+  assert.equal(loads - before, 1, 'expired room must reload saved content');
   assert.equal(c.doc.getText('test').toString(), 'hello world');
   c.close(); await settle();
+});
+
+test('warm reopen skips document SQL, saves on close and checks current permissions', async t => {
+  const id = note();
+  memberships.set(`${id}:friend`, 'editor');
+  const a = await new Client().connect(id);
+  t.after(() => a.close());
+  a.doc.getText('test').insert(0, 'saved immediately');
+  a.awareness.setLocalState({ user: { id: 'owner' } });
+  a.close(); await settle();
+  const saved = new Y.Doc();
+  Y.applyUpdate(saved, notes.get(id).yjs_state);
+  assert.equal(saved.getText('test').toString(), 'saved immediately');
+  saved.destroy();
+  const before = loads;
+  const beforeAccessQueries = accessQueries;
+  const b = await new Client().connect(id, 'friend');
+  t.after(() => b.close());
+  assert.equal(loads, before, 'warm document should not be read from storage');
+  assert.equal(accessQueries - beforeAccessQueries, 2, 'both authorization checks remain');
+  assert.equal(b.doc.getText('test').toString(), 'saved immediately');
+  assert.equal(b.awareness.getStates().size, 0, 'departed users are not cached');
+  b.close(); await settle();
+  memberships.delete(`${id}:friend`);
+  require('../services/note-access').events.emit('changed', { noteId: id, accessUserId: 'friend' });
+  const denied = await new Client().connect(id, 'friend');
+  t.after(() => denied.close());
+  assert.equal(denied.closeCode, 1008);
+  assert.equal(loads, before);
+});
+
+test('idle capacity evicts the oldest closed room and leaves active rooms alone', async t => {
+  const activeId = note();
+  const active = await new Client().connect(activeId);
+  t.after(() => active.close());
+  const ids = [note(), note(), note()];
+  for (const id of ids) {
+    const client = await new Client().connect(id);
+    client.close(); await settle();
+  }
+  let before = loads;
+  const warm = await new Client().connect(ids[2]);
+  t.after(() => warm.close());
+  assert.equal(loads, before, 'most recently closed room stays warm');
+  const peer = await new Client().connect(activeId);
+  t.after(() => peer.close());
+  assert.equal(loads, before, 'capacity pressure cannot evict active rooms');
+  before = loads;
+  const evicted = await new Client().connect(ids[0]);
+  t.after(() => evicted.close());
+  assert.equal(loads - before, 1, 'oldest idle room must be loaded again');
+});
+
+test('reopening protects a cached room while authorization is pending past expiry', async t => {
+  const id = note();
+  const a = await new Client().connect(id);
+  a.doc.getText('test').insert(0, 'retained');
+  a.close(); await settle();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let entered;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  let checks = 0;
+  beforeAccess = async queriedId => {
+    if (queriedId === id && ++checks === 2) { entered(); await gate; }
+  };
+  t.after(() => { beforeAccess = undefined; release(); });
+  const before = loads;
+  const b = new Client();
+  t.after(() => b.close());
+  const connecting = b.connect(id);
+  await waiting;
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  release();
+  await connecting;
+  beforeAccess = undefined;
+  assert.equal(loads, before);
+  assert.equal(b.readyState, 1);
+  assert.equal(b.doc.getText('test').toString(), 'retained');
+});
+
+test('deleting an idle note purges its cached document', async t => {
+  const id = note();
+  const a = await new Client().connect(id);
+  a.doc.getText('test').insert(0, 'old document');
+  a.close(); await settle();
+  notes.delete(id);
+  require('../services/note-access').events.emit('changed', { noteId: id, deleted: true });
+  await settle();
+  const denied = await new Client().connect(id);
+  t.after(() => denied.close());
+  assert.equal(denied.closeCode, 1008);
+  // Recreating this fixture ID makes stale cached state observable.
+  notes.set(id, { content: {}, yjs_state: null });
+  const before = loads;
+  const b = await new Client().connect(id);
+  t.after(() => b.close());
+  assert.equal(loads - before, 1);
+  assert.equal(b.doc.getText('test').toString(), '');
 });
 test('another user and missing note cannot join', async () => {
   const id = note();
@@ -193,15 +302,27 @@ test('database load failure closes connection and can recover', async () => {
   b.close(); await settle();
 });
 
-test('failed final save retains edits and retries before releasing the room', async () => {
+test('failed final save survives idle expiry and retries before caching the room', async t => {
   const id = note();
   const a = await new Client().connect(id);
+  t.after(() => { failSave = false; a.close(); });
   a.doc.getText('test').insert(0, 'keep this');
   failSave = true;
   a.close();
   await settle();
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  const before = loads;
+  const unsaved = await new Client().connect(id);
+  t.after(() => unsaved.close());
+  assert.equal(loads, before, 'dirty rooms must not expire before saving');
+  assert.equal(unsaved.doc.getText('test').toString(), 'keep this');
+  unsaved.close(); await settle();
   failSave = false;
   await new Promise(resolve => setTimeout(resolve, 2100));
+  const saved = new Y.Doc();
+  Y.applyUpdate(saved, notes.get(id).yjs_state);
+  assert.equal(saved.getText('test').toString(), 'keep this', 'retry must reach storage');
+  saved.destroy();
   const b = await new Client().connect(id);
   assert.equal(b.doc.getText('test').toString(), 'keep this');
   b.close(); await settle();

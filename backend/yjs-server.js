@@ -11,15 +11,24 @@ const { getAccess, events, getRevision } = require('./services/note-access');
 
 const schema = getSchema([StarterKit.configure({ undoRedo: false })]);
 const rooms = new Map();
+const idleRooms = new Map();
+function nonnegativeInteger(value, fallback) {
+  const parsed = Number(value);
+  return value !== undefined && value !== '' && Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+const idleTtlMs = Math.min(nonnegativeInteger(process.env.YJS_IDLE_ROOM_TTL_MS, 60000), 2147483647);
+const maxIdleRooms = nonnegativeInteger(process.env.YJS_MAX_IDLE_ROOMS, 20);
 events.on('changed', ({ noteId, accessUserId, deleted }) => {
   const room = rooms.get(`note-${noteId.toLowerCase()}`);
   if (!room) return;
+  if (deleted) room.deleted = true;
   for (const conn of room.conns.keys()) {
     if (deleted || conn.userId.toLowerCase() === accessUserId?.toLowerCase()) {
       conn.accessRevoked = true;
       conn.close(1008, deleted ? 'Note deleted' : 'Access changed');
     }
   }
+  if (deleted && room.loaded) persist(room);
 });
 const roomPattern = /^note-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
@@ -31,9 +40,29 @@ function broadcast(room, message, except) {
 }
 function destroyRoom(room) {
   clearTimeout(room.timer);
+  activateRoom(room);
   room.awareness.destroy();
   room.doc.destroy();
-  rooms.delete(room.name);
+  if (rooms.get(room.name) === room) rooms.delete(room.name);
+}
+function activateRoom(room) {
+  clearTimeout(room.idleTimer);
+  if (idleRooms.get(room.name) === room) idleRooms.delete(room.name);
+}
+function retainIdleRoom(room) {
+  if (!room.loaded || room.conns.size || room.pending || rooms.get(room.name) !== room) return;
+  if (room.deleted) return destroyRoom(room);
+  // Unsaved edits must stay available for retry, even under cache pressure.
+  if (room.dirty || idleRooms.has(room.name)) return;
+  if (!idleTtlMs || !maxIdleRooms) return destroyRoom(room);
+  idleRooms.set(room.name, room);
+  room.idleTimer = setTimeout(() => {
+    if (idleRooms.get(room.name) === room) destroyRoom(room);
+  }, idleTtlMs);
+  room.idleTimer.unref();
+  // Evict the least recently closed clean room; active/admitting rooms aren't
+  // in this map and cannot be evicted during an asynchronous access check.
+  while (idleRooms.size > maxIdleRooms) destroyRoom(idleRooms.values().next().value);
 }
 function scheduleSave(room) {
   clearTimeout(room.timer);
@@ -43,11 +72,13 @@ function scheduleSave(room) {
 // Serialize writes so a slow earlier save cannot overwrite newer edits.
 function persist(room) {
   room.saving = room.saving.then(async () => {
+    if (rooms.get(room.name) !== room) return;
+    if (room.deleted) return retainIdleRoom(room);
     if (room.dirty) {
       const revision = room.revision;
       const state = Buffer.from(Y.encodeStateAsUpdate(room.doc));
       try {
-        await db.query('UPDATE notes SET yjs_state=$1, updated_at=current_timestamp WHERE notes_id=$2', [state, room.id]);
+        await db.query("UPDATE notes SET yjs_state=$1, updated_at=GREATEST(clock_timestamp()::timestamp, updated_at + interval '1 microsecond') WHERE notes_id=$2", [state, room.id]);
         if (room.revision === revision) room.dirty = false;
       } catch (error) {
         console.error('[yjs] Save failed:', error.message);
@@ -55,12 +86,16 @@ function persist(room) {
         return; // Retain the document in memory for retry.
       }
     }
-    if (!room.conns.size && !room.pending && !room.dirty && rooms.get(room.name) === room) destroyRoom(room);
+    retainIdleRoom(room);
   });
   return room.saving;
 }
 function getRoom(name, id) {
-  if (rooms.has(name)) return rooms.get(name);
+  if (rooms.has(name)) {
+    const room = rooms.get(name);
+    activateRoom(room);
+    return room;
+  }
   const doc = new Y.Doc();
   const awareness = new awarenessProtocol.Awareness(doc);
   awareness.setLocalState(null);
@@ -130,7 +165,7 @@ async function setupWSConnection(conn, req) {
       revision = getRevision();
       access = await getAccess(id, req.user.id);
     } while (revision !== getRevision());
-    if (!access) {
+    if (!access || room.deleted) {
       if (!room.conns.size) await persist(room);
       return conn.close(1008, 'Note not found');
     }
