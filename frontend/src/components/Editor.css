@@ -114,3 +114,27 @@ button.format-button[aria-pressed="true"] { color: var(--paper-green); backgroun
   .editor-toolbar { padding: 8px 12px; gap: 10px; }
   button.format-button { padding: 7px 9px; }
 }
+
+/* ── Code blocks: language picker, copy button and syntax highlighting ───── */
+.paper-editor .editor-document .code-block { margin: 1em 0; border: 1px solid var(--paper-border); border-radius: 8px; background: var(--paper-bg); overflow: hidden; }
+.paper-editor .editor-document .code-block pre { margin: 0; border-radius: 0; background: transparent; padding: 0.9em 1em; overflow-x: auto; white-space: pre; tab-size: 2; }
+.paper-editor .editor-document .code-block pre code { color: var(--paper-ink); white-space: pre; display: block; min-width: max-content; line-height: 1.55; }
+.code-block-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 8px; background: var(--paper-tint); border-bottom: 1px solid var(--paper-border); user-select: none; font-family: var(--font-body); }
+.code-block-language { font-size: 12px; padding: 3px 6px; min-height: 28px; background: transparent; border-color: transparent; color: var(--paper-ink); }
+.code-block-language:disabled { opacity: 1; cursor: default; appearance: none; }
+.code-block-copy { font-size: 12px; padding: 4px 10px; min-height: 28px; background: var(--paper-surface); }
+.code-block-copy:focus-visible, .code-block-language:focus-visible { outline: 2px solid var(--paper-green); outline-offset: 1px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Token colours chosen for at least 4.5:1 contrast on the paper background. */
+.code-block .hljs-comment, .code-block .hljs-quote { color: #62685d; font-style: italic; }
+.code-block .hljs-keyword, .code-block .hljs-selector-tag, .code-block .hljs-doctag { color: #7a3e6c; }
+.code-block .hljs-string, .code-block .hljs-regexp, .code-block .hljs-addition { color: #3c6528; }
+.code-block .hljs-number, .code-block .hljs-literal, .code-block .hljs-symbol, .code-block .hljs-bullet { color: #94460f; }
+.code-block .hljs-title, .code-block .hljs-section, .code-block .hljs-name, .code-block .hljs-selector-id, .code-block .hljs-selector-class { color: #285683; }
+.code-block .hljs-type, .code-block .hljs-built_in, .code-block .hljs-class .hljs-title { color: #6e5300; }
+.code-block .hljs-attr, .code-block .hljs-attribute, .code-block .hljs-variable, .code-block .hljs-template-variable, .code-block .hljs-params { color: #80431b; }
+.code-block .hljs-meta, .code-block .hljs-subst { color: #535a66; }
+.code-block .hljs-deletion { color: var(--paper-error); }
+.code-block .hljs-emphasis { font-style: italic; }
+.code-block .hljs-strong { font-weight: 600; }

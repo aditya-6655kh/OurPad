@@ -1,8 +1,9 @@
-import { useEditor, useEditorState, EditorContent } from "@tiptap/react";
+import { useEditor, useEditorState, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import Collaboration from "@tiptap/extension-collaboration";
 import CollaborationCaret from "@tiptap/extension-collaboration-caret";
 import { useEffect, useState } from "react";
-import { documentExtensions, normalizeNoteLink } from './editor-extensions';
+import { CodeBlock, documentExtensions, normalizeNoteLink } from './editor-extensions';
+import CodeBlockView from './CodeBlockView';
 import { getToolbarState } from './editor-toolbar';
 import { fontSizes } from './font-size';
 import useYjs from "../hooks/useYjs";
@@ -18,6 +19,14 @@ function StatusBadge({ isConnected, isSynced }) {
   const state = !isConnected ? 'connecting' : !isSynced ? 'syncing' : 'synced';
   return <span className={`sync-status ${state}`} role="status"><span aria-hidden="true" />{state === 'synced' ? 'Synced' : `${state}…`}</span>;
 }
+
+// The browser editor adds the interactive code block header (language picker and copy).
+const CodeBlockWithView = CodeBlock.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(CodeBlockView);
+  },
+});
+const browserExtensions = documentExtensions.map(extension => extension === CodeBlock ? CodeBlockWithView : extension);
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function Editor({ notesId, role, user }) {
@@ -38,7 +47,7 @@ function CollaborativeEditor({ connection, role, user }) {
   // ── TipTap editor with Yjs Collaboration ──────────────────────────────────
   const editor = useEditor({
     extensions: [
-      ...documentExtensions,
+      ...browserExtensions,
       ...(ydoc
         ? [
             Collaboration.configure({

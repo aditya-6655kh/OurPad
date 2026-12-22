@@ -9,6 +9,7 @@ Write notes together using separate accounts. OurPad combines a React/TipTap edi
 3. Enter your friend's registered email and choose **Can edit** or **Can view**.
 4. Your friend opens the note under **Shared with me**. An open dashboard refreshes automatically.
 5. Editors can write simultaneously. Online names, colored cursors and selections show who is present.
+   - **Code blocks** (toolbar → **Code block**) highlight syntax for 15 languages plus plain text. Everyone sees the language chosen in the block's header, Tab indents inside the block, and **Copy** puts the code on the clipboard (viewers can copy too). Code is not run.
 6. The owner can change permission or remove access from the Share dialog. Active sessions respond to these changes immediately.
 
 | Action | Owner | Editor | Viewer |

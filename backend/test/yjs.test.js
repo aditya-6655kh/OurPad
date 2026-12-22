@@ -266,6 +266,21 @@ test('concurrent first connections migrate legacy content exactly once', async (
   assert.equal(c.doc.getXmlFragment('default').length, 0, 'deleted legacy content must not reappear');
   c.close(); await settle();
 });
+test('legacy code blocks keep their language when migrated to Yjs', async () => {
+  const id = note({ type: 'doc', content: [
+    { type: 'codeBlock', attrs: { language: 'python' }, content: [{ type: 'text', text: 'def add(a, b):\n    return a + b' }] },
+    { type: 'codeBlock', content: [{ type: 'text', text: 'plain' }] },
+  ] });
+  const a = await new Client().connect(id);
+  const blocks = a.doc.getXmlFragment('default').toArray();
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].nodeName, 'codeBlock');
+  assert.equal(blocks[0].getAttribute('language'), 'python');
+  assert.equal(blocks[0].toArray()[0].toString(), 'def add(a, b):\n    return a + b');
+  assert.equal(blocks[1].nodeName, 'codeBlock');
+  assert.equal(blocks[1].toArray()[0].toString(), 'plain');
+  a.close(); await settle();
+});
 test('awareness is removed when its client disconnects', async () => {
   const id = note();
   const a = await new Client().connect(id);
