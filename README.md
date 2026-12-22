@@ -55,6 +55,7 @@ npm test --prefix backend
 npm test --prefix frontend
 npm run lint --prefix frontend
 npm run build --prefix frontend
+npm run check:size --prefix frontend   # builds, then fails if first-load JS exceeds its budget
 ```
 
 The 26 backend regression cases use isolated fixtures and cover authentication, owner-only APIs, shared editor access, viewer write rejection, membership events, active revocation, downgrade, deletion, legacy initialization, persistence, awareness, UUID casing, idle-room reuse/expiry/capacity, pending admission, one-query renames, rename authorization/notifications and failures. They do not alter your database. Eight isolated editor cases cover formatting, links, text sizes, document structures, lifecycle guards and Yjs serialization. Five refresh checks cover startup request counts, reconnects/events, HTTP fallback, direct title patches and cleanup. Seven note-state checks cover optimistic updates/rollback, stale responses, permissions, deletion/logout and updates arriving before the initial snapshot.

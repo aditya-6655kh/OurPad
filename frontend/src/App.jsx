@@ -2,7 +2,8 @@ import { useState, useEffect, useRef, useReducer } from 'react';
 import { io } from 'socket.io-client';
 import './App.css';
 import './sharing.css';
-import Editor from './components/Editor';
+import LazyEditor from './components/LazyEditor';
+import { preloadEditor } from './components/editor-loader';
 import ShareDialog from './components/ShareDialog';
 import api from './api/axios';
 import { subscribeNoteRefresh } from './api/note-refresh';
@@ -29,6 +30,9 @@ export default function App() {
   const openNote = useRef(null);
 
   useEffect(() => { openNote.current = currentNote; }, [currentNote]);
+  useEffect(() => {
+    if (token && loaded) return preloadEditor();
+  }, [token, loaded]);
   useEffect(() => {
     if (!permissionNotice) return;
     const timer = setTimeout(() => setPermissionNotice(null), 4000);
@@ -152,7 +156,7 @@ export default function App() {
       <nav className="editor-nav" aria-label="Editor navigation"><div className="editor-identity"><Brand /><div className="document-heading"><h1>{currentNote.title}</h1><button className="quiet-button" onClick={() => setCurrentNoteId(null)}>← All notes</button></div></div>
         <div>{currentNote.role === 'owner' && <button className="primary" onClick={() => setSharing(currentNote.notes_id)}>Share page ↗</button>}<button onClick={() => { reset(); setShowAuth(false); }}>Log out</button></div>
       </nav>
-      <main className="editor-main"><Editor key={`${currentNote.notes_id}:${currentNote.role}:${editorVersion}`} notesId={currentNote.notes_id} role={currentNote.role} user={user} /></main>
+      <main className="editor-main"><LazyEditor key={`${currentNote.notes_id}:${currentNote.role}:${editorVersion}`} notesId={currentNote.notes_id} role={currentNote.role} user={user} /></main>
     </> : <>
       {currentNoteId && loaded && <p role="status" className="app-notice">This note was deleted or your access was removed.<button onClick={() => setCurrentNoteId(null)}>Dismiss</button></p>}
       <Dashboard notes={notes} renaming={renaming} user={user} loading={!loaded} onSelectNote={setCurrentNoteId} onCreateNote={createNote} onDeleteNote={deleteNote} renameTitle={renameTitle} onShare={note => setSharing(note.notes_id)} handleLogOut={() => { reset(); setShowAuth(false); }} />

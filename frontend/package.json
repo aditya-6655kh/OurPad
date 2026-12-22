@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "check:size": "vite build && node scripts/check-bundle-size.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node --test \"test/**/*.test.js\""

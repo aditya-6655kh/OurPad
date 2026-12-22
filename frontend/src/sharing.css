@@ -51,6 +51,8 @@ button.note-open:hover { background: transparent; }
 .document-heading { min-width: 0; }
 .document-heading h1 { font: 400 24px/1.25 var(--font-heading); overflow-wrap: anywhere; }
 .document-heading button.quiet-button { margin-top: 4px; padding: 2px 0; font-size: 12px; color: var(--paper-muted); }
+.note-alert { color: var(--paper-error); padding: 16px; background: var(--paper-error-bg); border-radius: 8px; }
+.note-status { color: var(--paper-muted); padding: 12px 0; }
 .editor-main > .note-status, .editor-main > .note-alert { margin: 12px 24px; }
 .app-notice { padding: 14px 24px; background: var(--paper-error-bg); color: var(--paper-error); display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .permission-toast { position: fixed; right: 20px; bottom: 20px; z-index: 100; max-width: min(400px, calc(100% - 40px)); display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid #afbea2; border-radius: 10px; background: var(--paper-surface); color: var(--paper-green); box-shadow: 0 8px 28px #29382d18; font-size: 14px; }
