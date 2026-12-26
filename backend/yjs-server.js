@@ -90,6 +90,20 @@ function persist(room) {
   });
   return room.saving;
 }
+// Save every unsaved note before the process exits, retrying failures until the
+// deadline. Returns the number of notes that could not be saved.
+async function flushRooms(timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const unsaved = () => [...rooms.values()].filter(room => room.dirty && !room.deleted);
+  while (unsaved().length && Date.now() < deadline) {
+    let timer;
+    const timeout = new Promise(resolve => { timer = setTimeout(resolve, deadline - Date.now()); });
+    await Promise.race([Promise.all(unsaved().map(persist)), timeout]);
+    clearTimeout(timer);
+    if (unsaved().length) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  return unsaved().length;
+}
 function getRoom(name, id) {
   if (rooms.has(name)) {
     const room = rooms.get(name);
@@ -277,4 +291,4 @@ async function setupWSConnection(conn, req) {
     conn.resume();
   }
 }
-module.exports = { setupWSConnection };
+module.exports = { setupWSConnection, flushRooms };

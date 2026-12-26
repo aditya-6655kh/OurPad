@@ -14,7 +14,7 @@ require.cache[require.resolve('../config/db')] = { exports: { query: async (sql,
 } } };
 const router = require('../routes/users');
 async function request(path, body) {
-  const handler = router.stack.find(layer => layer.route?.path === path).route.stack[0].handle;
+  const handler = router.stack.find(layer => layer.route?.path === path).route.stack.at(-1).handle;
   const response = { statusCode: 200, status(value) { this.statusCode = value; return this; }, json(value) { this.body = value; return this; } };
   await handler({ body }, response);
   return response;
@@ -31,7 +31,10 @@ test('registration validates fields, hashes passwords, and rejects duplicate ema
 });
 test('login checks credentials and returns only public user fields', async () => {
   assert.equal((await request('/login', {})).statusCode, 400);
-  assert.equal((await request('/login', { username: 'alice', password: 'wrong' })).statusCode, 400);
+  const wrong = await request('/login', { username: 'alice', password: 'wrong' });
+  const unknown = await request('/login', { username: 'nobody', password: 'wrong' });
+  assert.equal(wrong.statusCode, 400);
+  assert.deepEqual([unknown.statusCode, unknown.body], [wrong.statusCode, wrong.body], 'must not reveal which usernames exist');
   const response = await request('/login', { username: 'alice', password: 'secret' });
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.body.user, { id: 'test-user', username: 'alice' });

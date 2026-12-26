@@ -3,7 +3,10 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
+const loginLimit = require('../middleware/login-limit');
 const JWT_SECRET = process.env.JWT_SECRET;
+// Compared against when the username is unknown, so response time doesn't reveal it.
+const unknownUserHash = bcrypt.hashSync('unknown-user', 10);
 
 router.post('/register', async (req, res) => {
     try {
@@ -33,19 +36,16 @@ router.post('/register', async (req, res) => {
     }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginLimit(), async (req, res) => {
     try {
         const {username, password} = req.body || {};
         if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
             return res.status(400).json({ message: 'Username and password are required' });
         }
         const user = await db.query('select * from users where username=$1', [username]);
-        if (user.rows.length === 0) {
-            return res.status(400).json({ message: 'User not found' });
-        }
-        const isMatch = await bcrypt.compare(password, user.rows[0].password_hash);
-        if (!isMatch) {
-            return res.status(400).json({ message: 'Invalid password' });
+        const isMatch = await bcrypt.compare(password, user.rows[0]?.password_hash || unknownUserHash);
+        if (!user.rows.length || !isMatch) {
+            return res.status(400).json({ message: 'Incorrect username or password' });
         }
         const token = jwt.sign({ id: user.rows[0].id }, JWT_SECRET, { expiresIn: '24h' });
         res.json({ token, user: { id: user.rows[0].id, username: user.rows[0].username } });

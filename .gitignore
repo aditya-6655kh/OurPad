@@ -2,6 +2,9 @@
 
 # Local project activity log
 /WORK_LOG.md
+
+# Local per-change notes (what, how and why)
+/changes/
 AGENTS.md
 PROJECT_PROGRESS.md
 design-previews/
